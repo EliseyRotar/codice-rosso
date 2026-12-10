@@ -8,10 +8,10 @@
 Cifrario di Cesare, sistema binario e programmazione a blocchi, giocati in squadra e sincronizzati su più PC.
 
 [![Sito](https://img.shields.io/badge/gioca-codice--rosso.pages.dev-ff3d57?style=for-the-badge)](https://codice-rosso.pages.dev)
-[![Sito](https://img.shields.io/badge/sito-codice--rosso.pages.dev-c0392b?style=for-the-badge)](https://codice-rosso.pages.dev) [![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com) [![Render](https://img.shields.io/badge/Render-sync%20WebSocket-46e3b7?style=for-the-badge&logo=render&logoColor=white)](https://render.com)
-[![Licenza MIT](https://img.shields.io/badge/licenza-MIT-51cf66?style=for-the-badge)](LICENSE)
+[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com) [![Render](https://img.shields.io/badge/Render-sync%20WebSocket-46e3b7?style=for-the-badge&logo=render&logoColor=white)](https://render.com)
+[![Licenza MIT](https://img.shields.io/badge/licenza-MIT-51cf66?style=for-the-badge)](LICENSE) [![Build e test](https://github.com/EliseyRotar/codice-rosso/actions/workflows/build.yml/badge.svg)](https://github.com/EliseyRotar/codice-rosso/actions/workflows/build.yml)
 
-<img src="docs/screenshots/home.png" width="820" alt="Home del sito Codice Rosso">
+<img src="docs/demo.gif" width="820" alt="Partita di prova: codice squadra, nomi, cancello, ruota di Cesare, porta che si apre, finale con attestato">
 
 </div>
 
@@ -57,14 +57,22 @@ Ci sono **tre percorsi (A, B, C)** con gli stessi passaggi ma dati diversi, cos�
 
 - **Un solo sito per tutti i badge**: il ragazzo scrive il codice squadra (4 caratteri) e sceglie il badge.
 - **Sincronizzazione in tempo reale** (WebSocket, server Node su Render): nomi dei badge, cancelli, porte e finale compaiono su tutti i PC della squadra.
+  - **Pallino di connessione** sempre visibile in alto a destra; se la rete cade compare «riconnessione…» e ogni risposta resta **in coda su quel PC** finché il server non la conferma: non si perde niente.
+  - **Un PC per badge**: se lo stesso badge si apre su un secondo PC, quel PC viene avvisato.
+  - **La porta si spalanca a schermo intero** su tutti i PC della squadra nello stesso istante, con la campanella.
 - **Modalità locale** se la rete manca: ogni PC gioca da solo e la porta si apre scrivendo a mano i sigilli dei compagni.
+- **Suoni** sintetizzati (niente file): click dei blocchi, «bonk» del robot contro il muro, campanella della porta, fanfara finale. Pulsante 🔊/🔇.
+- **Attestato di squadra** alla fine: nomi, tempo, punti, con QR da inquadrare col telefono; si scarica come immagine o si stampa (`/attestato.html`).
 - **Pannello guide** (`/admin.html`, protetto da PIN):
-  - dashboard live di tutte le squadre: aula, prove fatte, chi è connesso, errori, cronometro;
+  - dashboard live di tutte le squadre: aula, prove fatte, chi è connesso e **cosa sta facendo** ogni badge («al cancello», «Lab TPSIT · prova 2», «sta scrivendo»), errori, punti, cronometro;
+  - **regia**: messaggio a schermo intero a una squadra o a tutte («5 minuti alla fine!»), **timer globale** visibile su ogni PC e in classifica, **pausa per tutti** (il timer si ferma);
   - comandi a distanza: apri cancello o porta, salta a una fase, sblocca una prova a un badge, cambia percorso o numero di giocatori, azzera, elimina;
   - soluzioni per percorso, copione da recitare, indizi da dare a voce, tempi e checklist;
   - classifica.
-- **Pagine lezione** (`/lezione.html?r=ses|tps|inf|fin`) da proiettare, con strumenti interattivi e l'esercizio di riscaldamento.
-- **Classifica live** (`/classifica.html`) per il proiettore finale.
+- **Lezioni a slide** (`/lezione.html?r=ses|tps|inf|fin`) da proiettare, con strumenti interattivi e l'esercizio di riscaldamento. Frecce per avanzare, **F** per lo schermo intero.
+  - **Modalità presentatore** (`&p=1`): sul PC della guida slide corrente, note, prossima slide e cronometro; il proiettore segue, anche la ruota e gli interruttori (stesso PC, funziona anche senza rete).
+- **Classifica live** (`/classifica.html`) per il proiettore: barre che avanzano, sorpassi animati, punti, timer globale e festa a schermo intero quando una squadra finisce.
+- **Punteggio**: 10 punti per ogni % di avanzamento, +500 a chi finisce, +10 per ogni minuto sotto i 75, −10 per ogni errore, −100 per ogni aiuto delle guide.
 - **Anti-tentativi**: dopo 3 errori di fila il badge si blocca per 10, 20, 30, 40 secondi.
 - **Pannello d'emergenza** nel gioco: 5 clic sul logo + PIN.
 - Responsive (anche da telefono), accessibile da tastiera, `prefers-reduced-motion` rispettato.
@@ -87,10 +95,19 @@ Ci sono **tre percorsi (A, B, C)** con gli stessi passaggi ma dati diversi, cos�
 6. Se una squadra si blocca: indizi dalla scheda *Copione*, oppure ⏭ per sbloccare una prova o «Vai» per saltare fase.
 7. Alla fine: `/classifica.html` sul proiettore.
 
-> **Prima di iniziare:** il server di sync è sul piano gratuito di Render e dopo 15 minuti senza traffico va in pausa. Aprite `/admin.html` 5 minuti prima: il primo avvio può impiegare circa un minuto, poi resta sveglio finché qualcuno è connesso.
+> **Prima di iniziare:** il server di sync è sul piano gratuito di Render e dopo 15 minuti senza traffico va in pausa. Aprite `/admin.html` 5 minuti prima: il primo avvio può impiegare circa un minuto (il sito mostra «avvio del server…»). Poi resta sveglio da solo finché il pannello guide o la classifica sono aperti.
 
 Parole d'ordine dei cancelli (uguali per tutti i percorsi): `REGISTRO` · `11` · `CICLO` · `CURIOSO`.
 PIN guide: `OD2026` (anche parola d'ordine di emergenza ai cancelli).
+
+## Test
+
+`npm test` avvia server di sync e sito in locale e gioca davvero con Playwright:
+
+- **partita completa**: guida + 3 giocatori, nomi sincronizzati, cancelli, porte automatiche, robot (anche contro il muro e con il ripeti), finale, classifica;
+- **sync e regia**: pallino di connessione, doppio badge, presenza, messaggio, timer, pausa, server spento e riacceso con la risposta in coda, porta animata, festa in classifica, attestato, presentatore che guida il proiettore.
+
+Gli stessi test girano su GitHub Actions a ogni push (gli screenshot restano negli artifact).
 
 ## Architettura
 
@@ -107,7 +124,7 @@ Render: codice-rosso-sync ── server/index.mjs (Node + ws): stato di tutte le
 Render Key Value (Redis) ── salvataggio dello stato
 ```
 
-In alternativa al server Node c'è anche la versione Durable Object in `worker/` (binding `HUB` su Pages): la Function usa quella se il binding esiste, altrimenti `SYNC_URL`. Senza nessuno dei due il gioco funziona in **modalità locale** (porte aperte a mano con i sigilli).
+In alternativa al server Node c'è anche la versione Durable Object in `worker/` (binding `HUB` su Pages): la Function usa quella se il binding esiste, altrimenti `SYNC_URL`. La versione Durable Object copre il gioco base; regia, presenza e avviso doppio badge sono solo nel server Node. Senza nessuno dei due il gioco funziona in **modalità locale** (porte aperte a mano con i sigilli).
 
 - `public/assets/logic.js` contiene le regole del gioco (azioni, porte, salti di fase) ed è **la stessa** usata dal server e dal browser in modalità locale.
 - Il browser non riceve le soluzioni in chiaro: `scripts/build-data.mjs` pubblica solo gli hash SHA-256 delle risposte. Le soluzioni in chiaro arrivano al pannello guide solo dopo il PIN.
@@ -124,6 +141,9 @@ codice-rosso/
 │     ├─ game.js           schermate, prove, porta, finale
 │     ├─ cesare.js         ruota di Cesare (trascinabile e animata)
 │     ├─ logic.js          regole condivise client/server
+│     ├─ sound.js          effetti sonori Web Audio
+│     ├─ attestato.js      attestato disegnato su canvas
+│     ├─ vendor/qrcode.js  generatore di QR (MIT)
 │     ├─ admin.js · lezione.js · classifica.js · util.js
 │     ├─ data.js           generato: dati delle prove + hash delle risposte
 │     └─ app.css           stile lavagna + quaderno
@@ -132,7 +152,8 @@ codice-rosso/
 │  ├─ guide.mjs            copione, indizi, tempi, checklist
 │  └─ pages-worker.js      entry di Pages (serve file e API)
 ├─ functions/api/[[path]].js   API (health, team, op, ws, admin, board)
-├─ server/index.mjs        server di sync Node (Render)
+├─ server/index.mjs        server di sync Node (Render): squadre, presenza, regia
+├─ tests/                  test end-to-end con Playwright (npm test)
 ├─ worker/                 alternativa: Worker + Durable Object
 ├─ render.yaml             configurazione del servizio Render
 ├─ scripts/                build dati, icone, bundle, deploy
@@ -191,6 +212,7 @@ Tutto è in `src/data.mjs`: parole, spostamenti, numeri binari, mappe di Pixel e
 - Idea e attività della masterclass: **prof. Andrea Maffi**, ITIS Dalmine.
 - Gioco originale *Codice Rosso* (versione a file HTML) e «Guida per le guide», da cui è partito questo sito.
 - [PixelRun](https://dogo2009yt.github.io/PixelRun/), usato per spiegare la programmazione a blocchi, è di un ragazzo di un'altra classe.
+- QR dell'attestato: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) di Kazuhiko Arase (MIT).
 - Font: [Kalam](https://fonts.google.com/specimen/Kalam), [Atkinson Hyperlegible](https://fonts.google.com/specimen/Atkinson+Hyperlegible), [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono).
 
 ## Licenza

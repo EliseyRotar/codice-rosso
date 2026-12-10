@@ -1,11 +1,11 @@
 // Codice Rosso — pannello delle guide.
 import { DATA } from './data.js';
-import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES } from './logic.js';
-import { esc, $, $$, store, toast, fmtTime, Live, api } from './util.js';
+import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES, score } from './logic.js';
+import { esc, $, $$, store, toast, fmtTime, Live, api, connPill, timerLeft, fmtClock } from './util.js';
 
 const app = $('#app');
 const ROOM_NAMES = DATA.rooms.map(r => r.name);
-const A = { pin: sessionStorage.getItem('cr.pin') || '', sync: false, teams: {}, online: {}, skew: 0, live: null, guide: null, tab: location.hash.slice(1) || 'squadre', status: 'off', cards: {} };
+const A = { pin: sessionStorage.getItem('cr.pin') || '', sync: false, teams: {}, online: {}, skew: 0, live: null, guide: null, tab: location.hash.slice(1) || 'squadre', status: 'off', cards: {}, doing: {}, event: {} };
 
 if (A.pin) login(A.pin, true); else loginForm();
 
@@ -30,6 +30,8 @@ async function login(pin, silent = false) {
   const r = await api('/admin/check', { pin });
   if (!r.ok) { sessionStorage.removeItem('cr.pin'); return loginForm(silent ? '' : (r.error || 'Errore')); }
   A.pin = pin; A.sync = !!r.sync;
+  // tiene sveglio il server gratuito finché il pannello è aperto
+  setInterval(() => api('/health'), 4 * 60000);
   sessionStorage.setItem('cr.pin', pin);
   const g = await api('/admin/guide', { pin });
   A.guide = g.ok ? g : null;
@@ -42,7 +44,8 @@ async function login(pin, silent = false) {
 
 function onMsg(m) {
   if (m.type !== 'teams') return;
-  A.teams = m.teams; A.online = m.online || {}; A.skew = m.now - Date.now();
+  A.teams = m.teams; A.online = m.online || {}; A.doing = m.doing || {}; A.event = m.event || {}; A.skew = m.now - Date.now();
+  paintRegia();
   if (A.tab === 'squadre') paintTeams();
   if (A.tab === 'classifica') paintBoard();
 }
@@ -62,7 +65,9 @@ function shell() {
 function paintStatus() {
   const s = $('#sync'); if (!s) return;
   const st = !A.sync ? 'nosync' : A.status;
-  s.innerHTML = `<span class="dot ${st === 'on' ? 'on' : st === 'nosync' ? 'local' : 'off'}"></span>${st === 'on' ? 'live' : st === 'nosync' ? 'sync non attivo' : 'riconnessione…'}`;
+  s.innerHTML = '';
+  connPill(st === 'on' ? 'on' : st === 'nosync' ? 'local' : 'off');
+  if (st === 'nosync') $('#conn').lastChild.textContent = 'sync non attivo';
 }
 
 function paintTab() {
@@ -88,9 +93,24 @@ const teamAct = (code, act) => cmd({ op: 'act', code, act });
 // ------------------------------------------------------------------ squadre
 function teamsShell() {
   if (!A.sync) return `<section class="paper"><h2>Sync non attivo</h2>
-    <p>Il server di sincronizzazione (Worker <code>codice-rosso-sync</code>) non è ancora collegato, quindi qui non si vedono le squadre. Le schede <b>Soluzioni</b>, <b>Copione</b> e <b>Lezioni</b> funzionano lo stesso.</p>
+    <p>Il server di sincronizzazione non risponde, quindi qui non si vedono le squadre. Le schede <b>Soluzioni</b>, <b>Copione</b> e <b>Lezioni</b> funzionano lo stesso.</p>
     <p>Nel frattempo i ragazzi possono giocare in <b>modalità locale</b> dalla home: ogni PC per conto suo, con la porta che si apre scrivendo a mano i sigilli dei compagni.</p></section>`;
-  return `<section class="paper">
+  return `<section class="paper regia">
+    <h2>🎬 Regia</h2>
+    <div class="rgrid">
+      <form id="bcast" autocomplete="off"><label class="f" for="btext">Messaggio a schermo intero</label>
+        <div class="row"><input id="btext" class="in grow" maxlength="300" placeholder="es. 5 minuti alla fine!">
+        <select id="bto" class="in" style="width:auto"><option value="">a tutte le squadre</option></select>
+        <button class="btn">📣 Invia</button></div>
+        <div class="row" style="margin-top:6px">${['5 minuti alla fine!', 'Tornate tutti al vostro posto', 'Ottimo lavoro, continuate così!', 'Pausa finita: si riparte!'].map(t => `<button type="button" class="btn ghost sm" data-quick="${esc(t)}">${esc(t)}</button>`).join('')}</div></form>
+      <div><label class="f">Timer globale</label>
+        <div class="row"><span class="clock" id="rclock" style="font-size:22px">—</span>
+        <input id="tmin" class="in" type="number" min="1" max="240" value="75" style="width:90px" aria-label="Minuti"><button class="btn sm" id="tgo">▶ Avvia</button><button class="btn ghost sm" id="tstop">■ Togli</button></div>
+        <label class="f" style="margin-top:10px">Pausa per tutti</label>
+        <button class="btn" id="pause">⏸ Metti in pausa</button></div>
+    </div>
+  </section>
+  <section class="paper">
     <h2>Nuova squadra</h2>
     <form id="newt" class="row" autocomplete="off" style="align-items:flex-end">
       <div class="grow" style="min-width:200px"><label class="f" for="tn">Nome</label><input id="tn" class="in" placeholder="es. I Bit Ribelli" maxlength="40"></div>
@@ -107,6 +127,18 @@ function teamsShell() {
 
 function bindTeamsShell() {
   if (!A.sync) return;
+  $('#bcast').onsubmit = async e => {
+    e.preventDefault();
+    const text = $('#btext').value.trim(); if (!text) return;
+    const code = $('#bto').value || null;
+    const r = await cmd({ op: 'broadcast', text, code });
+    if (r && r.ok) { toast(`Messaggio inviato a ${r.sent} PC`); $('#btext').value = ''; }
+  };
+  $$('[data-quick]').forEach(b => b.onclick = () => { $('#btext').value = b.dataset.quick; $('#btext').focus(); });
+  $('#tgo').onclick = () => { const m = Number($('#tmin').value); if (m > 0) cmd({ op: 'timer', minutes: m }); };
+  $('#tstop').onclick = () => { if (confirm('Togliere il timer globale?')) cmd({ op: 'timer', minutes: 0 }); };
+  $('#pause').onclick = () => cmd({ op: 'pause', on: !A.event.paused });
+  paintRegia();
   $('#newt').onsubmit = async e => {
     e.preventDefault();
     const r = await cmd({ op: 'create', name: $('#tn').value.trim(), route: $('#tr').value, size: Number($('#ts').value) });
@@ -125,7 +157,7 @@ function paintTeams() {
   const seen = new Set();
   for (const t of list) {
     seen.add(t.code);
-    const sig = t.v + '|' + (A.online[t.code] || []).join();
+    const sig = t.v + '|' + (A.online[t.code] || []).join() + '|' + JSON.stringify(A.doing[t.code] || {});
     let el = $(`#tc-${t.code}`);
     if (!el) { el = document.createElement('section'); el.className = 'paper tcard'; el.id = 'tc-' + t.code; el.style.margin = '0'; el.style.padding = '20px 20px 20px 60px'; box.appendChild(el); }
     if (A.cards[t.code] === sig) continue;
@@ -148,8 +180,10 @@ function cardHTML(t) {
     const rid = ROOM_IDS[Math.min(r, 3)];
     const dots = ROOM_IDS.map((id, i) => `<span title="${ROOM_NAMES[i]}" style="margin-right:6px;${i === r ? 'font-weight:700' : 'opacity:.75'}">${STAGES[id].map(s => pl.done[s] ? '●' : '○').join('')}${pl.seal[id] ? '✔' : ''}</span>`).join('');
     const next = r < 4 ? STAGES[rid].find(s => !pl.done[s]) : null;
+    const doing = (A.doing[t.code] || {})[b];
     rows.push(`<tr>
-      <td style="white-space:nowrap"><span class="dot ${on.includes(b) ? 'on' : ''}" style="display:inline-block;width:9px;height:9px" title="${on.includes(b) ? 'connesso' : 'non connesso'}"></span> ${ro.emoji} <b>${esc(nm.n || ro.name)}</b></td>
+      <td><span style="white-space:nowrap"><span class="dot ${on.includes(b) ? 'on' : ''}" style="display:inline-block;width:9px;height:9px" title="${on.includes(b) ? 'connesso' : 'non connesso'}"></span> ${ro.emoji} <b>${esc(nm.n || ro.name)}</b></span>
+        <span class="doing">${on.includes(b) ? esc(doing || 'connesso') : 'non connesso'}</span></td>
       <td style="font-family:var(--mono);font-size:14px">${dots}</td>
       <td title="errori di fila / totali" style="font-family:var(--mono);font-size:13px;${pl.err >= 3 ? 'color:var(--bad);font-weight:700' : ''}">${pl.err || 0}/${pl.errTot || 0}</td>
       <td style="white-space:nowrap">${next ? `<button class="btn ghost sm" data-unl="${b}:${next}" title="Segna risolta ${next}">⏭</button>` : ''}
@@ -159,11 +193,13 @@ function cardHTML(t) {
   for (let i = 0; i < 4; i++) opts.push([`${i}:gate`, `Cancello · ${ROOM_NAMES[i]}`], [`${i}:room`, `Aula · ${ROOM_NAMES[i]}`]);
   opts.push(['4:room', 'Finale']);
   const phase = phaseLabel(t);
+  const sc = score(t, now());
   return `<div class="row" style="align-items:flex-start">
       <div class="grow"><h3 style="margin:0">${esc(t.name)} <button class="btn ghost sm" data-ren title="Rinomina" style="padding:2px 8px">✎</button></h3>
         <div class="muted" style="font-size:14px">Percorso <b>${t.route}</b> · ${t.size} giocatori · <b>${esc(phase)}</b></div></div>
       <div style="text-align:right"><div style="font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:.12em;line-height:1">${t.code}</div>
-        <div class="muted" style="font-family:var(--mono);font-size:13px" data-timer="${t.code}"></div></div></div>
+        <div class="muted" style="font-family:var(--mono);font-size:13px" data-timer="${t.code}"></div>
+        <div class="muted" style="font-family:var(--mono);font-size:13px">⭐ ${sc.points} · ❌ ${sc.errors} · 🆘 ${sc.helps}</div></div></div>
     <div class="bar" style="color:var(--ink2);margin:10px 0"><span class="t" style="border-color:var(--ink)"><i style="width:${p}%;background:repeating-linear-gradient(90deg,#51cf66 0 8px,transparent 8px 10px)"></i></span><span>${p}%</span></div>
     ${t.namesDone ? '' : '<p class="muted" style="font-size:14px">⏳ Stanno registrando i nomi sui badge.</p>'}
     <table style="width:100%;border-collapse:collapse;font-size:15px">${rows.join('')}</table>
@@ -188,7 +224,7 @@ function bindCard(el, t) {
     const url = `${location.origin}/?t=${t.code}&b=${b.dataset.link}`;
     try { await navigator.clipboard.writeText(url); toast('Link copiato: ' + url); } catch { prompt('Copia il link', url); }
   });
-  const g = q('[data-gate]'); if (g) g.onclick = () => teamAct(t.code, { a: 'jump', r: Number(g.dataset.gate), step: 'room' });
+  const g = q('[data-gate]'); if (g) g.onclick = () => teamAct(t.code, { a: 'jump', r: Number(g.dataset.gate), step: 'room', help: true });
   const d = q('[data-door]'); if (d) d.onclick = () => { if (confirm('Aprire la porta senza aspettare i sigilli?')) teamAct(t.code, { a: 'door', r: Number(d.dataset.door) }); };
   q('[data-jumpgo]').onclick = () => { const [r, step] = q('[data-jump]').value.split(':'); teamAct(t.code, { a: 'jump', r: Number(r), step }); };
   q('[data-route]').onchange = e => { if (confirm(`Passare la squadra al percorso ${e.target.value}? Le prove cambiano dati.`)) teamAct(t.code, { a: 'edit', route: e.target.value }); else e.target.value = t.route; };
@@ -201,7 +237,25 @@ function bindCard(el, t) {
   q('[data-del]').onclick = () => { if (confirm(`Eliminare la squadra «${t.name}»? I PC collegati tornano alla home.`)) cmd({ op: 'delete', code: t.code }); };
 }
 
+function paintRegia() {
+  const sel = $('#bto');
+  if (sel) {
+    const cur = sel.value;
+    const opts = '<option value="">a tutte le squadre</option>' + Object.values(A.teams).sort((a, b) => a.created - b.created).map(t => `<option value="${t.code}">solo ${esc(t.name)} (${t.code})</option>`).join('');
+    if (sel.dataset.h !== opts) { sel.innerHTML = opts; sel.dataset.h = opts; sel.value = cur; }
+  }
+  const p = $('#pause');
+  if (p) { p.textContent = A.event.paused ? '▶ Togli la pausa' : '⏸ Metti in pausa'; p.classList.toggle('red', !!A.event.paused); }
+  const c = $('#rclock');
+  if (c) {
+    const left = timerLeft(A.event, now());
+    c.textContent = left == null ? 'nessun timer' : (A.event.paused ? '⏸ ' : '⏱ ') + (left > 0 ? fmtClock(left) : 'scaduto');
+    c.classList.toggle('low', left != null && left < 5 * 60000 && !A.event.paused);
+  }
+}
+
 function tick() {
+  paintRegia();
   $$('[data-timer]').forEach(el => {
     const t = A.teams[el.dataset.timer]; if (!t) return;
     el.textContent = t.started ? (t.finished ? '🏁 ' + fmtTime(t.finished - t.started) : '⏱ ' + fmtTime(now() - t.started)) : 'non iniziata';
@@ -214,12 +268,13 @@ function paintBoard(onlyTimes = false) {
   const box = $('#board'); if (!box) return;
   if (!A.sync) { box.innerHTML = '<p class="muted">Serve il sync attivo.</p>'; return; }
   const list = Object.values(A.teams);
-  const fin = list.filter(t => t.finished).sort((a, b) => (a.finished - a.started) - (b.finished - b.started));
-  const run = list.filter(t => !t.finished).sort((a, b) => progress(b) - progress(a));
-  const html = `<table style="width:100%;border-collapse:collapse;font-size:18px">${[...fin, ...run].map((t, i) => `<tr style="border-bottom:1px solid var(--rule)">
-    <td style="font-family:var(--hand);font-size:28px;width:50px">${t.finished ? ['🥇', '🥈', '🥉'][i] || i + 1 : '·'}</td>
+  const rows = list.map(t => ({ t, sc: score(t, now()) })).sort((a, b) => b.sc.points - a.sc.points);
+  const html = `<table style="width:100%;border-collapse:collapse;font-size:18px"><tr class="muted" style="font-size:14px;text-align:left"><th></th><th>Squadra</th><th>Punti</th><th>Errori</th><th>Aiuti</th><th style="text-align:right">Tempo</th></tr>${rows.map(({ t, sc }, i) => `<tr style="border-bottom:1px solid var(--rule)">
+    <td style="font-family:var(--hand);font-size:28px;width:50px">${['🥇', '🥈', '🥉'][i] || i + 1}</td>
     <td><b>${esc(t.name)}</b><div class="muted" style="font-size:14px">${esc(phaseLabel(t))}</div></td>
-    <td style="font-family:var(--mono);text-align:right">${t.finished ? fmtTime(t.finished - t.started) : t.started ? progress(t) + '% · ' + fmtTime(now() - t.started) : 'non iniziata'}</td></tr>`).join('') || '<tr><td class="muted">Nessuna squadra.</td></tr>'}</table>`;
+    <td style="font-family:var(--mono);font-weight:700">${sc.points}</td><td style="font-family:var(--mono)">${sc.errors}</td><td style="font-family:var(--mono)">${sc.helps}</td>
+    <td style="font-family:var(--mono);text-align:right">${t.finished ? '🏁 ' + fmtTime(sc.ms) : t.started ? progress(t) + '% · ' + fmtTime(sc.ms) : 'non iniziata'}</td></tr>`).join('') || '<tr><td class="muted">Nessuna squadra.</td></tr>'}</table>
+    <p class="muted" style="font-size:14px;margin-top:10px">Punti: 10 per ogni % di avanzamento, +500 a chi finisce, +10 per ogni minuto sotto i 75, −10 per errore, −100 per aiuto delle guide (⏭, apri cancello/porta).</p>`;
   if (!onlyTimes || box.innerHTML !== html) box.innerHTML = html;
 }
 
@@ -268,7 +323,7 @@ function scriptHTML() {
 function lessonsHTML() {
   const G = A.guide && A.guide.guide;
   return `<section class="paper"><h2>Lezioni da proiettare</h2>
-    <p>Una pagina per aula, da aprire sul proiettore prima del cancello: spiegazione con strumento interattivo e l'esercizio di riscaldamento (la soluzione non compare).</p>
+    <p>Una lezione a slide per aula, da aprire sul proiettore prima del cancello: spiegazione, strumento interattivo e esercizio di riscaldamento (la soluzione non compare). Frecce ← → per avanzare, <b>F</b> per lo schermo intero.</p><p>Con <b>🖥 Presentatore</b> si apre una seconda finestra per il vostro PC: slide corrente, note, prossima slide e cronometro. Il proiettore segue il presentatore, anche la ruota e gli interruttori.</p>
     <div class="badges">${DATA.rooms.map(r => `<a class="bcard" style="--c:var(--hl);text-decoration:none;color:var(--ink)" href="/lezione.html?r=${r.id}" target="_blank"><div class="h"><span class="e">${r.icon}</span>${esc(r.name)}</div><div class="muted">${esc(r.topic)}</div></a>`).join('')}</div>
     <p>Per la programmazione a blocchi potete usare anche <a href="https://dogo2009yt.github.io/PixelRun/" target="_blank" rel="noopener" style="color:var(--ink)">PixelRun</a>, fatto da un ragazzo di un'altra classe.</p></section>
   ${G ? DATA.rooms.map(r => `<section class="paper"><h3>${r.icon} ${esc(r.name)}: cosa dire</h3>${G.lessons[r.id]}</section>`).join('') : ''}`;

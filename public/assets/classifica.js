@@ -1,19 +1,93 @@
-import { esc, $, fmtTime, Live, api } from './util.js';
-let board = [], skew = 0;
-const paint = () => {
+// Classifica live per il proiettore: punti, barre animate, timer globale, festa all'arrivo.
+import { esc, $, $$, fmtTime, Live, api, connPill, timerLeft, fmtClock, confetti, pauseFx } from './util.js';
+import { sfx, muteButton } from './sound.js';
+
+let board = [], skew = 0, event = {}, first = true;
+const finished = new Set();
+const queue = [];
+$('#mutebox').replaceWith(muteButton());
+
+const sorted = () => [...board].sort((a, b) => b.points - a.points || (a.finished && b.finished ? a.ms - b.ms : 0));
+
+function paint() {
   const now = Date.now() + skew;
-  const fin = board.filter(t => t.finished).sort((a, b) => (a.finished - a.started) - (b.finished - b.started));
-  const run = board.filter(t => !t.finished).sort((a, b) => b.progress - a.progress);
-  $('#rank').innerHTML = [...fin, ...run].map((t, i) => `<div class="rk ${t.finished ? 'fin' : ''}">
-    <div class="pos">${t.finished ? ['🥇', '🥈', '🥉'][i] || i + 1 : '⏳'}</div>
-    <div><div class="nm">${esc(t.name)}</div><div class="ph">${esc(t.phase)}</div>${t.finished ? '' : `<div class="pb"><i style="width:${t.progress}%"></i></div>`}</div>
-    <div class="tm">${t.finished ? fmtTime(t.finished - t.started) : t.started ? fmtTime(now - t.started) : '—'}</div></div>`).join('')
-    || '<div class="paper"><p>Nessuna squadra in gioco.</p></div>';
-};
-const status = s => { $('#sync').innerHTML = `<span class="dot ${s === 'on' ? 'on' : 'off'}"></span>${s === 'on' ? 'live' : 'non collegato'}`; };
+  const box = $('#rank');
+  const list = sorted();
+  if (!list.length) { box.innerHTML = '<div class="paper"><p>Nessuna squadra in gioco.</p></div>'; return; }
+  [...box.children].forEach(el => { if (!el.classList.contains('rk')) el.remove(); });
+  // FLIP: ricordo dove stavano le righe per animare i sorpassi
+  const before = new Map($$('.rk', box).map(el => [el.dataset.code, el.getBoundingClientRect().top]));
+  const seen = new Set();
+  list.forEach((t, i) => {
+    seen.add(t.code);
+    let el = box.querySelector(`[data-code="${t.code}"]`);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'rk'; el.dataset.code = t.code;
+      el.innerHTML = `<div class="pos"></div><div><div class="nm"></div><div class="ph"></div><div class="pb"><i></i><b></b></div></div><div class="pts"></div><div class="tm"></div>`;
+    }
+    box.appendChild(el); // ordine nuovo
+    el.classList.toggle('fin', !!t.finished);
+    el.querySelector('.pos').textContent = ['🥇', '🥈', '🥉'][i] || i + 1;
+    el.querySelector('.nm').textContent = t.name;
+    el.querySelector('.ph').textContent = t.phase;
+    el.querySelector('.pb i').style.width = t.progress + '%';
+    el.querySelector('.pb b').textContent = t.progress + '%';
+    el.querySelector('.pts').innerHTML = `${t.points}<small>punti · ❌ ${t.errors} · 🆘 ${t.helps}</small>`;
+    el.querySelector('.tm').dataset.t = JSON.stringify([t.started, t.finished]);
+  });
+  $$('.rk', box).forEach(el => { if (!seen.has(el.dataset.code)) el.remove(); });
+  $$('.rk', box).forEach(el => {
+    const old = before.get(el.dataset.code); if (old == null) return;
+    const dy = old - el.getBoundingClientRect().top;
+    if (dy) { el.style.transition = 'none'; el.style.transform = `translateY(${dy}px)`; requestAnimationFrame(() => { el.style.transition = ''; el.style.transform = ''; }); }
+  });
+  times(now);
+}
+
+function times(now = Date.now() + skew) {
+  $$('.rk .tm').forEach(el => {
+    const [s, f] = JSON.parse(el.dataset.t || '[null,null]');
+    el.textContent = f ? '🏁 ' + fmtTime(f - s) : s ? fmtTime(now - s) : '—';
+  });
+  const c = $('#clock'), left = timerLeft(event, now);
+  c.classList.toggle('hide', left == null);
+  if (left != null) {
+    c.textContent = (event.paused ? '⏸ ' : '⏱ ') + (left > 0 ? fmtClock(left) : 'tempo scaduto!');
+    c.classList.toggle('low', left < 5 * 60000 && !event.paused);
+  }
+}
+
+// festa quando una squadra finisce (una alla volta)
+function celebrate() {
+  if (document.querySelector('.finfx') || !queue.length) return;
+  const t = queue.shift();
+  const o = document.createElement('div'); o.className = 'finfx';
+  o.innerHTML = `<div class="card"><div class="k">🎉 Registro ripristinato!</div><div class="n">${esc(t.name)}</div><div class="s">⏱ ${fmtTime(t.ms)} · ⭐ ${t.points} punti</div></div>`;
+  document.body.appendChild(o);
+  sfx.fanfare(); confetti(180);
+  document.querySelector(`[data-code="${t.code}"]`)?.classList.add('pop');
+  setTimeout(() => { o.remove(); celebrate(); }, 6000);
+}
+
+function onBoard(m) {
+  board = m.board; skew = m.now - Date.now();
+  if (m.event) event = m.event;
+  for (const t of board) if (t.finished && !finished.has(t.code)) { finished.add(t.code); if (!first) queue.push(t); }
+  first = false;
+  paint(); celebrate();
+  pauseFx(!!event.paused, 'Gioco in pausa');
+}
+
 (async () => {
+  connPill('wait');
   const h = await api('/health');
-  if (!h.sync) { status('off'); $('#rank').innerHTML = '<div class="paper"><p>La classifica live ha bisogno del server di sincronizzazione, che non è attivo.</p></div>'; return; }
-  new Live('/api/ws?board=1', m => { if (m.type === 'board') { board = m.board; skew = m.now - Date.now(); paint(); } }, status);
-  setInterval(paint, 1000);
+  if (!h.sync) { connPill('local'); $('#rank').innerHTML = '<div class="paper"><p>La classifica live ha bisogno del server di sincronizzazione, che non risponde.</p></div>'; return; }
+  new Live('/api/ws?board=1', m => {
+    if (m.type === 'board') onBoard(m);
+    else if (m.type === 'event') { event = m.event; skew = m.now - Date.now(); pauseFx(!!event.paused, 'Gioco in pausa'); times(); }
+    else if (m.type === 'msg') { sfx.msg(); $('#bnr').innerHTML = `<div class="bnr">📣 ${esc(m.text)}</div>`; clearTimeout(window.bnrT); window.bnrT = setTimeout(() => { $('#bnr').innerHTML = ''; }, 20000); }
+  }, st => connPill(st === 'on' ? 'on' : 'off'));
+  setInterval(() => times(), 1000);
+  // il proiettore resta aperto: tiene sveglio il server
+  setInterval(() => api('/health'), 4 * 60000);
 })();

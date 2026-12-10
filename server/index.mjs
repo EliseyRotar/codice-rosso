@@ -5,7 +5,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { WebSocketServer } from 'ws';
-import { apply, newTeam, makeCode, progress, phaseLabel, currentRoom } from '../public/assets/logic.js';
+import { apply, newTeam, makeCode, progress, phaseLabel, currentRoom, score } from '../public/assets/logic.js';
 import { ROUTES, ROOMS, ROLES, WARMUPS, PHRASE, expand } from '../src/data.mjs';
 import { GUIDE } from '../src/guide.mjs';
 
@@ -17,6 +17,8 @@ const pinOk = p => String(p || '').trim().toUpperCase() === PIN;
 // ---- persistenza ----
 let redis = null;
 let teams = {};
+// regia: timer globale e pausa per tutti
+let event = { timerEnd: null, timerLen: null, paused: false, pausedAt: null };
 async function load() {
   if (process.env.REDIS_URL) {
     try {
@@ -26,17 +28,21 @@ async function load() {
       await redis.connect();
       const raw = await redis.get('codice-rosso:teams');
       if (raw) teams = JSON.parse(raw);
+      const ev = await redis.get('codice-rosso:event');
+      if (ev) event = { ...event, ...JSON.parse(ev) };
       console.log('stato da Redis:', Object.keys(teams).length, 'squadre');
       return;
     } catch (e) { console.error('Redis non disponibile, uso il file:', e.message); redis = null; }
   }
-  try { teams = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { teams = {}; }
+  try { const d = JSON.parse(fs.readFileSync(FILE, 'utf8')); teams = d.teams || d; if (d.event) event = { ...event, ...d.event }; } catch { teams = {}; }
 }
 let saving = null;
 function save() {
-  const data = JSON.stringify(teams);
-  if (redis) saving = redis.set('codice-rosso:teams', data).catch(e => console.error('save', e.message));
-  else fs.writeFile(FILE, data, () => {});
+  if (redis) saving = redis.multi().set('codice-rosso:teams', JSON.stringify(teams)).set('codice-rosso:event', JSON.stringify(event)).exec().catch(e => console.error('save', e.message));
+  else {
+    // scrittura atomica: file temporaneo e poi rinomina (mai un file a metà)
+    try { fs.writeFileSync(FILE + '.tmp', JSON.stringify({ teams, event })); fs.renameSync(FILE + '.tmp', FILE); } catch (e) { console.error('save', e.message); }
+  }
 }
 
 // ---- socket ----
@@ -44,17 +50,27 @@ const sockets = new Set(); // ws con ws.meta = {kind:'admin'|'board'|'team', cod
 const send = (ws, d) => { try { if (ws.readyState === 1) ws.send(JSON.stringify(d)); } catch {} };
 const online = code => [...new Set([...sockets].filter(w => w.meta.kind === 'team' && w.meta.code === code).map(w => w.meta.badge))];
 const allOnline = () => Object.fromEntries(Object.keys(teams).map(c => [c, online(c)]));
+// cosa sta facendo ogni badge: { CODE: { 1: 'testo', ... } }
+const allDoing = () => {
+  const o = {};
+  for (const w of sockets) if (w.meta.kind === 'team' && w.meta.doing) (o[w.meta.code] ||= {})[w.meta.badge] = w.meta.doing;
+  return o;
+};
 const board = () => Object.values(teams).map(t => ({
-  name: t.name, started: t.started, finished: t.finished, progress: progress(t), phase: phaseLabel(t), room: currentRoom(t),
+  code: t.code, name: t.name, started: t.started, finished: t.finished, progress: progress(t), phase: phaseLabel(t), room: currentRoom(t), ...score(t),
 }));
+const teamsMsg = () => ({ type: 'teams', teams, online: allOnline(), doing: allDoing(), event, now: Date.now() });
 function pushAdmin() {
   const now = Date.now();
   let a, b;
   for (const ws of sockets) {
-    if (ws.meta.kind === 'admin') send(ws, a ||= { type: 'teams', teams, online: allOnline(), now });
-    else if (ws.meta.kind === 'board') send(ws, b ||= { type: 'board', board: board(), now });
+    if (ws.meta.kind === 'admin') send(ws, a ||= teamsMsg());
+    else if (ws.meta.kind === 'board') send(ws, b ||= { type: 'board', board: board(), event, now });
   }
 }
+let adminT = null;
+const pushAdminSoon = () => { if (!adminT) adminT = setTimeout(() => { adminT = null; pushAdmin(); }, 300); };
+const pushEvent = () => { const m = { type: 'event', event, now: Date.now() }; for (const ws of sockets) send(ws, m); };
 function push(code) {
   const t = teams[code];
   const msg = t ? { type: 'team', team: t, online: online(code) } : { type: 'gone' };
@@ -81,7 +97,37 @@ function adminOp(body) {
     if (apply(t, body.act || {}, { now, admin: true })) { save(); push(body.code); }
     return { ok: true };
   }
-  if (body.op === 'list') return { ok: true, teams, online: allOnline(), now };
+  if (body.op === 'list') return { ok: true, ...teamsMsg() };
+  if (body.op === 'broadcast') {
+    const text = String(body.text || '').trim().slice(0, 300);
+    if (!text) return { ok: false, error: 'Messaggio vuoto' };
+    const to = body.code ? String(body.code).toUpperCase() : null;
+    if (to && !teams[to]) return { ok: false, error: 'Squadra inesistente' };
+    const m = { type: 'msg', text, to, t: now };
+    let n = 0;
+    for (const ws of sockets) if ((ws.meta.kind === 'team' && (!to || ws.meta.code === to)) || (ws.meta.kind === 'board' && !to)) { send(ws, m); if (ws.meta.kind === 'team') n++; }
+    if (to) { teams[to].log.push({ t: now, m: 'Messaggio guide: ' + text }); save(); pushAdmin(); }
+    return { ok: true, sent: n };
+  }
+  if (body.op === 'timer') {
+    const min = Number(body.minutes);
+    if (min > 0 && min <= 240) event = { ...event, timerLen: min * 60000, timerEnd: now + min * 60000, pausedAt: event.paused ? now : null };
+    else event = { ...event, timerEnd: null, timerLen: null };
+    save(); pushEvent(); pushAdmin();
+    return { ok: true, event };
+  }
+  if (body.op === 'pause') {
+    const on = !!body.on;
+    if (on === event.paused) return { ok: true, event };
+    if (on) event = { ...event, paused: true, pausedAt: now };
+    else {
+      // il timer resta fermo durante la pausa
+      if (event.timerEnd && event.pausedAt) event.timerEnd += now - event.pausedAt;
+      event = { ...event, paused: false, pausedAt: null };
+    }
+    save(); pushEvent(); pushAdmin();
+    return { ok: true, event };
+  }
   return { ok: false, error: 'op sconosciuta' };
 }
 function playerAct(code, badge, act) {
@@ -118,9 +164,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/team') {
     const code = (u.searchParams.get('code') || '').toUpperCase();
-    return teams[code] ? json(res, { ok: true, team: teams[code], online: online(code) }) : json(res, { ok: false, error: 'Codice squadra non trovato' }, 404);
+    return teams[code] ? json(res, { ok: true, team: teams[code], online: online(code), event }) : json(res, { ok: false, error: 'Codice squadra non trovato' }, 404);
   }
-  if (p === '/board') return json(res, { ok: true, board: board(), now: Date.now() });
+  if (p === '/board') return json(res, { ok: true, board: board(), event, now: Date.now() });
   if (p === '/op' && req.method === 'POST') {
     const b = await body(req);
     const t = playerAct(String(b.team || '').toUpperCase(), Number(b.badge), b.act);
@@ -142,13 +188,19 @@ server.on('upgrade', (req, socket, head) => {
     const code = (u.searchParams.get('team') || '').toUpperCase();
     const badge = Number(u.searchParams.get('badge'));
     if (!teams[code] || !(badge >= 1 && badge <= 4)) { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); return socket.destroy(); }
-    meta = { kind: 'team', code, badge };
+    meta = { kind: 'team', code, badge, cid: String(u.searchParams.get('cid') || '').slice(0, 40) };
   }
   wss.handleUpgrade(req, socket, head, ws => {
     ws.meta = meta; ws.alive = true; sockets.add(ws);
-    if (meta.kind === 'admin') send(ws, { type: 'teams', teams, online: allOnline(), now: Date.now() });
-    else if (meta.kind === 'board') send(ws, { type: 'board', board: board(), now: Date.now() });
-    else push(meta.code);
+    if (meta.kind === 'admin') send(ws, teamsMsg());
+    else if (meta.kind === 'board') send(ws, { type: 'board', board: board(), event, now: Date.now() });
+    else {
+      // stesso badge già aperto su un altro PC (con un altro id): avviso solo il nuovo
+      const other = [...sockets].some(w => w !== ws && w.meta.kind === 'team' && w.meta.code === meta.code && w.meta.badge === meta.badge && w.meta.cid !== meta.cid);
+      send(ws, { type: 'event', event, now: Date.now() });
+      if (other) send(ws, { type: 'dup', badge: meta.badge });
+      push(meta.code);
+    }
     ws.on('pong', () => { ws.alive = true; });
     ws.on('message', raw => {
       ws.alive = true;
@@ -156,7 +208,11 @@ server.on('upgrade', (req, socket, head) => {
       if (s === 'ping') { try { ws.send('pong'); } catch {} return; }
       let m; try { m = JSON.parse(s); } catch { return; }
       if (meta.kind === 'admin') { const r = adminOp(m); if (m.rid) send(ws, { type: 'res', rid: m.rid, ...r }); }
-      else if (meta.kind === 'team') { playerAct(meta.code, meta.badge, m.act); if (m.rid) send(ws, { type: 'res', rid: m.rid, ok: true }); }
+      else if (meta.kind === 'team') {
+        if (typeof m.presence === 'string') { const d = m.presence.slice(0, 80); if (d !== meta.doing) { meta.doing = d; pushAdminSoon(); } }
+        if (m.act) playerAct(meta.code, meta.badge, m.act);
+        if (m.rid) send(ws, { type: 'res', rid: m.rid, ok: true });
+      }
     });
     const bye = () => { if (sockets.delete(ws) && meta.kind === 'team') push(meta.code); };
     ws.on('close', bye); ws.on('error', bye);

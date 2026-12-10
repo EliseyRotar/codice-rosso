@@ -1,12 +1,14 @@
 // Codice Rosso — pagina del giocatore.
 import { DATA } from './data.js';
-import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam } from './logic.js';
-import { esc, $, $$, norm, normNum, H, store, toast, confetti, Live, api } from './util.js';
+import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam, score } from './logic.js';
+import { esc, $, $$, norm, normNum, H, store, toast, confetti, Live, api, clientId, connPill, timerLeft, fmtClock, fmtTime, doorFx, msgFx, pauseFx } from './util.js';
 import { mountWheel } from './cesare.js';
+import { sfx, muteButton } from './sound.js';
 
 const app = $('#app');
 const ROOM_NAMES = DATA.rooms.map(r => r.name);
-const S = { sync: false, mode: null, team: null, badge: null, online: [], status: 'idle', live: null, sig: '', queue: [], drafts: {} };
+const S = { sync: false, mode: null, team: null, badge: null, online: [], status: 'idle', live: null, sig: '', queue: [], drafts: {}, event: null, skew: 0, flushing: false, doing: '', typing: 0 };
+const qKey = () => `cr.queue.${S.team.code}.${S.badge}`;
 let ui = {};
 
 // ------------------------------------------------------------------ avvio
@@ -14,7 +16,14 @@ boot();
 
 async function boot() {
   const q = new URLSearchParams(location.search);
+  // il server gratuito può dormire: dopo 1,2 s mostriamo che si sta svegliando
+  const slow = setTimeout(() => {
+    connPill('wait');
+    app.innerHTML = `<div class="wrap"><section class="paper center" style="margin-top:12vh"><img src="/logo.svg" alt="" style="width:110px"><h2>Avvio del server…</h2><p>Il server di sincronizzazione si sta svegliando: di solito ci vuole meno di un minuto. La pagina si apre da sola.</p></section></div>`;
+  }, 1200);
   const health = await api('/health');
+  clearTimeout(slow);
+  connPill(health.sync ? 'on' : 'local');
   S.sync = !!health.sync;
   const sess = store.get('cr.session');
   if (q.get('t')) {
@@ -148,10 +157,14 @@ function saveUi() { store.set(`cr.ui.${S.team.code}.${S.badge}`, ui); }
 
 function startOnline(team, badge, online = []) {
   S.mode = 'online'; S.team = team; S.badge = badge; S.online = online || [];
-  S.queue = store.get(`cr.queue.${team.code}.${badge}`, []) || [];
+  S.queue = store.get(qKey(), []) || [];
   loadUi();
   if (S.live) S.live.close();
-  S.live = new Live(`/api/ws?team=${encodeURIComponent(team.code)}&badge=${badge}`, onMsg, st => { S.status = st; if (st === 'on') flush(); paintTop(); });
+  S.live = new Live(`/api/ws?team=${encodeURIComponent(team.code)}&badge=${badge}&cid=${clientId()}`, onMsg, st => {
+    S.status = st;
+    if (st === 'on') { S.doing = ''; flush(); presence(); }
+    paintTop();
+  });
   render(true);
 }
 
@@ -175,6 +188,14 @@ function onMsg(m) {
     }
     notifyChanges(before, S.team);
     render();
+  } else if (m.type === 'event') {
+    S.event = m.event; S.skew = m.now - Date.now();
+    pauseFx(!!m.event.paused);
+    paintClock();
+  } else if (m.type === 'msg') {
+    sfx.msg(); msgFx(m.text, m.to ? 'Messaggio dalle guide per la tua squadra' : 'Messaggio dalle guide');
+  } else if (m.type === 'dup') {
+    dupWarning(m.badge);
   } else if (m.type === 'gone') {
     toast('La squadra è stata chiusa dalle guide.', 5000);
     leave();
@@ -183,10 +204,31 @@ function onMsg(m) {
 
 function notifyChanges(a, b) {
   if (!a || !b) return;
-  for (let r = 0; r < 4; r++) {
-    if (!a.door[r] && b.door[r] && r < 3) { toast(`🚪 La porta del ${ROOM_NAMES[r]} è aperta!`); confetti(50); }
-    if (!a.gate[r] && b.gate[r] && currentRoom(b) === r) toast(`🔓 ${ROOM_NAMES[r]} aperto!`);
+  // se si aprono più porte insieme (comando guida) si anima solo l'ultima; al finale ci pensa la schermata finale
+  const opened = [0, 1, 2, 3].filter(r => !a.door[r] && b.door[r]);
+  const last = opened[opened.length - 1];
+  if (last === 3) sfx.fanfare();
+  else if (last != null) {
+    sfx.bell();
+    doorFx('Porta aperta!', `${ROOM_NAMES[last]} superato · ora ${last + 1 === 3 ? 'alla' : 'al'} ${ROOM_NAMES[last + 1]}`);
+    setTimeout(() => confetti(60), 900);
   }
+  for (let r = 0; r < 4; r++) if (!a.gate[r] && b.gate[r] && currentRoom(b) === r && !opened.length) { sfx.ok(); toast(`🔓 ${ROOM_NAMES[r]} aperto!`); }
+}
+
+function dupWarning(badge) {
+  document.querySelector('.dupfx')?.remove();
+  const ro = DATA.roles[badge - 1];
+  const o = document.createElement('div');
+  o.className = 'msgfx dupfx';
+  o.innerHTML = `<div class="card" role="alertdialog"><div class="lbl">⚠️ Badge già in uso</div>
+    <div class="text">${ro.emoji} ${esc(ro.name)} è già aperto su un altro PC.</div>
+    <p>Ogni badge va usato su <b>un solo PC</b>. Se l'altro PC è di un compagno, scegli un altro badge.</p>
+    <div class="row"><button class="btn" data-x="other">Scegli un altro badge</button><button class="btn ghost" data-x="stay">Continua qui (l'altro PC è il mio)</button></div></div>`;
+  document.body.appendChild(o);
+  sfx.err();
+  o.querySelector('[data-x=stay]').onclick = () => o.remove();
+  o.querySelector('[data-x=other]').onclick = () => { const code = S.team.code; o.remove(); leave(); joinCode(code); };
 }
 
 function leave() {
@@ -196,22 +238,58 @@ function leave() {
   landing();
 }
 
-async function act(a) {
+function act(a) {
   const x = { ...a, b: S.badge };
+  const before = JSON.parse(JSON.stringify(S.team));
   apply(S.team, x, { now: Date.now() });
+  notifyChanges(before, S.team);
   if (S.mode === 'local') { store.set('cr.local.team', S.team); render(); return; }
   render();
-  if (S.live && S.live.ready) { S.live.send({ act: x }); return; }
-  const r = await api('/op', { method: 'POST', body: { team: S.team.code, badge: S.badge, act: x } });
-  if (!r.ok) { S.queue.push(x); store.set(`cr.queue.${S.team.code}.${S.badge}`, S.queue); }
+  // ogni azione passa dalla coda salvata su questo PC: esce solo quando il server conferma
+  S.queue.push(x); store.set(qKey(), S.queue);
+  flush();
 }
 
 async function flush() {
-  if (!S.queue.length || !S.live) return;
-  const q = S.queue.slice();
-  for (const x of q) { const r = await S.live.send({ act: x }); if (!r) return; S.queue.shift(); }
-  store.set(`cr.queue.${S.team.code}.${S.badge}`, S.queue);
+  if (S.flushing || !S.team || S.mode !== 'online') return;
+  S.flushing = true;
+  try {
+    while (S.queue.length) {
+      const x = S.queue[0];
+      let ok = false;
+      if (S.live && S.live.ready) ok = !!(await S.live.send({ act: x }));
+      else {
+        const r = await api('/op', { method: 'POST', body: { team: S.team.code, badge: S.badge, act: x } });
+        ok = r.ok || r.status === 404; // 404: squadra cancellata, inutile riprovare
+      }
+      if (!ok) break;
+      S.queue.shift(); store.set(qKey(), S.queue);
+    }
+  } finally { S.flushing = false; paintTop(); }
+  if (S.queue.length) setTimeout(flush, 3000);
 }
+
+// ---- presenza: cosa sta facendo questo badge (lo vedono le guide)
+function presence() {
+  if (S.mode !== 'online' || !S.live || !S.live.ready || !S.team) return;
+  const t = S.team, sc = screen(), r = currentRoom(t);
+  let d;
+  if (locked()) d = '⏳ bloccato per troppi errori';
+  else if (sc === 'names') d = 'registra i nomi';
+  else if (sc === 'intro') d = 'legge la storia';
+  else if (sc === 'bench') d = 'in panchina';
+  else if (sc === 'final') d = '🏁 finale';
+  else if (sc === 'gate') d = `al cancello: ${ROOM_NAMES[r]}`;
+  else {
+    const id = ROOM_IDS[r], next = STAGES[id].find(s => !done(s));
+    d = next ? `${ROOM_NAMES[r]} · prova ${STAGES[id].indexOf(next) + 1}` : `${ROOM_NAMES[r]} · sigillo pronto, aspetta i compagni`;
+  }
+  if (S.typing > Date.now() && !d.startsWith('⏳')) d = '✏️ ' + d + ' · sta scrivendo';
+  if (d === S.doing) return;
+  S.doing = d;
+  try { S.live.ws.send(JSON.stringify({ presence: d })); } catch {}
+}
+addEventListener('input', () => { const was = S.typing > Date.now(); S.typing = Date.now() + 4000; if (!was) presence(); clearTimeout(S.typT); S.typT = setTimeout(presence, 4100); });
 
 // ------------------------------------------------------------------ render
 const role = () => DATA.roles[S.badge - 1];
@@ -234,7 +312,7 @@ function render(force = false) {
   const sc = screen();
   const r = currentRoom(S.team);
   const sig = [sc, r, S.team.route, S.team.size, S.team.gate.join(), Object.keys(me().done).sort().join()].join('|');
-  if (!force && sig === S.sig && $('#main')) { paintTop(); paintLive(sc); return; }
+  if (!force && sig === S.sig && $('#main')) { paintTop(); paintLive(sc); presence(); return; }
   S.sig = sig;
   document.documentElement.style.setProperty('--acc', role().color);
   if (!$('#main')) shell();
@@ -249,6 +327,7 @@ function render(force = false) {
   bind(sc, r);
   paintLive(sc);
   if (force || sc !== 'room') window.scrollTo({ top: 0 });
+  presence();
 }
 
 function shell() {
@@ -257,14 +336,15 @@ function shell() {
       <button class="mark" id="mark" aria-label="Codice Rosso (5 clic: pannello guida)"><img src="/logo.svg" alt=""></button>
       <div class="tt"><div class="brand glitch" data-t="Codice Rosso">Codice <span class="r">Rosso</span></div>
         <div class="sub"><mark class="cursor">Il futuro dell'informatica lo scrive…</mark></div></div>
-      <div class="who" id="who"></div>
+      <div class="who" id="who"></div><span id="mutebox"></span>
     </header>
     <ul class="trail" id="trail" aria-label="Percorso"></ul>
     <div class="bar"><span>Ripristino del registro</span><span class="t"><i id="pbar"></i></span><span id="pct">0%</span>
-      <span class="sync" id="sync"><span class="dot"></span><span class="l"></span></span></div>
+      <span class="clock hide" id="clock" style="margin-left:auto"></span></div>
     <hr class="rule">
     <main id="main"></main>
   </div>`;
+  $('#mutebox').replaceWith(muteButton());
   let clicks = 0, ct;
   $('#mark').onclick = () => { clicks++; clearTimeout(ct); ct = setTimeout(() => clicks = 0, 1800); if (clicks >= 5) { clicks = 0; guidePanel(); } };
 }
@@ -278,9 +358,21 @@ function paintTop() {
   $('#trail').innerHTML = ROOM_NAMES.map((n, i) => `<li class="${i < r ? 'ok' : i === r ? 'on' : ''}">${i < r ? '✔ ' : ''}${esc(n)}</li>`).join('');
   const p = progress(S.team);
   $('#pbar').style.width = p + '%'; $('#pct').textContent = p + '%';
-  const st = S.mode === 'local' ? 'local' : S.status;
-  $('#sync').innerHTML = `<span class="dot ${st === 'on' ? 'on' : st === 'local' ? 'local' : 'off'}"></span><span>${st === 'on' ? 'sincronizzato' : st === 'local' ? 'modalità locale' : 'riconnessione…'}</span>`;
+  const st = S.mode === 'local' ? 'local' : S.status === 'on' ? 'on' : 'off';
+  connPill(st, S.mode === 'online' ? S.queue.length : 0);
+  paintClock();
 }
+
+function paintClock() {
+  const el = $('#clock'); if (!el) return;
+  const left = timerLeft(S.event, Date.now() + S.skew);
+  if (left == null) { el.classList.add('hide'); return; }
+  el.classList.remove('hide');
+  el.classList.toggle('low', left < 5 * 60000 && !S.event.paused);
+  el.classList.toggle('paused', !!S.event.paused);
+  el.textContent = (S.event.paused ? '⏸ ' : '⏱ ') + (left > 0 ? fmtClock(left) : 'tempo scaduto!');
+}
+setInterval(paintClock, 1000);
 
 function paintLive(sc) {
   if (sc === 'names') {
@@ -450,8 +542,27 @@ function doorInner(r) {
     <div class="seals">${seals.join('')}</div>${manual}`;
 }
 
+function attestatoURL() {
+  const t = S.team, sc = score(t);
+  const d = { s: t.name, n: [], ms: sc.ms, p: sc.points, e: sc.errors, h: sc.helps, d: t.finished || Date.now() };
+  for (let b = 1; b <= t.size; b++) d.n.push(`${t.names[b].n} ${t.names[b].c}`.trim() || DATA.roles[b - 1].name);
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${location.origin}/attestato.html#${b64}`;
+}
+
+async function paintCert() {
+  const box = $('#cert'); if (!box) return;
+  const url = attestatoURL();
+  const { default: qrcode } = await import('./vendor/qrcode.js');
+  const qr = qrcode(0, 'L'); qr.addData(url); qr.make();
+  box.querySelector('.qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  box.querySelector('a').href = url;
+}
+
 function finalHTML() {
   setTimeout(() => confetti(160), 200);
+  setTimeout(paintCert, 50);
+  const sc = score(S.team);
   return `<section class="paper final">
     <div><div class="ok opened">✔ Registro ripristinato</div></div>
     <h2 style="margin-top:18px">🔎 Chi ha spento il registro?</h2>
@@ -462,6 +573,14 @@ function finalHTML() {
     <p class="muted">Il futuro dell'informatica lo scrivono:</p>
     <div class="signs" id="signs">${signsHTML()}</div>
     <p>Grazie e complimenti, squadra <b>${esc(S.team.name)}</b>: avete rimesso online il registro e superato la prova di Marconius. <b>Benvenuti nell'indirizzo Informatica</b>: non smettete mai di fare domande!</p>
+    <div class="scorebox">
+      <div><span>⏱ Tempo</span><b>${fmtTime(sc.ms)}</b></div><div><span>⭐ Punti</span><b>${sc.points}</b></div>
+      <div><span>❌ Errori</span><b>${sc.errors}</b></div><div><span>🆘 Aiuti</span><b>${sc.helps}</b></div></div>
+  </section>
+  <section class="paper cert" id="cert">
+    <div><h2>📜 Il vostro attestato</h2><p>Inquadrate il QR con il telefono per aprire l'attestato della squadra: si può scaricare come immagine o stampare.</p>
+      <a class="btn" target="_blank" rel="noopener">Apri l'attestato ↗</a></div>
+    <div class="qr" aria-label="QR dell'attestato"></div>
   </section>`;
 }
 function signsHTML() {
@@ -570,10 +689,11 @@ function wrong(sid) {
   ui.lock.n = (ui.lock.n || 0) + 1;
   if (ui.lock.n >= 3) ui.lock.until = Date.now() + Math.min(40, 10 * (ui.lock.n - 2)) * 1000;
   saveUi();
+  sfx.err();
   if (S.mode === 'online') act({ a: 'err', s: sid });
   paintLock();
 }
-function right() { ui.lock.n = 0; ui.lock.until = 0; saveUi(); }
+function right() { ui.lock.n = 0; ui.lock.until = 0; saveUi(); sfx.ok(); }
 let lockTimer;
 function paintLock() {
   const on = locked();
@@ -611,7 +731,7 @@ function bindRoom(r) {
 
   $$('[data-wheel]').forEach(host => {
     const sid = host.dataset.wheel;
-    mountWheel(host, { cipher: host.dataset.cipher, k: ui.wheel[sid] || 0, hint: host.dataset.hint, onChange: k => { ui.wheel[sid] = k; saveUi(); } });
+    mountWheel(host, { cipher: host.dataset.cipher, k: ui.wheel[sid] || 0, hint: host.dataset.hint, onChange: k => { ui.wheel[sid] = k; saveUi(); sfx.tick(); } });
   });
 
   $$('form[data-ans]').forEach(f => f.onsubmit = async e => {
@@ -637,7 +757,7 @@ function bindRoom(r) {
   if (sws.length) {
     sws.forEach(s => s.onclick = () => {
       const v = [...(ui.sw['tps.1'] || '0000')]; const i = Number(s.dataset.sw);
-      v[i] = v[i] === '1' ? '0' : '1'; ui.sw['tps.1'] = v.join(''); saveUi();
+      v[i] = v[i] === '1' ? '0' : '1'; ui.sw['tps.1'] = v.join(''); saveUi(); sfx.click();
       s.setAttribute('aria-pressed', v[i] === '1'); s.querySelector('.v').textContent = v[i];
       $('#combo').innerHTML = `Combinazione impostata: <b>${v.join('')}</b> = <b>${parseInt(v.join(''), 2)}</b>`;
     });
@@ -710,6 +830,7 @@ function bindRobot(sid, d, key) {
     if (countBlocks(P.list) >= d.limit) { say('msg-inf-1', `Hai già usato tutti i ${d.limit} blocchi: prova con un Ripeti o togli qualcosa.`, false); return; }
     const t = btn.dataset.add, b = { id: P.seq++, t };
     if (t === 'rp') { b.n = 2; b.body = []; }
+    sfx.click();
     targetList().push(b);
     if (t === 'rp') P.target = b.id;
     paint();
@@ -740,14 +861,14 @@ function bindRobot(sid, d, key) {
       $(`#plist li[data-id="${b.id}"]`)?.classList.add('run');
       if (b.t === 'fw') {
         const nr = st.r + DIRS[st.d][0], nc = st.c + DIRS[st.d][1];
-        if (nr < 0 || nr >= R || nc < 0 || nc >= C) { $(`[data-rc="${st.r}-${st.c}"]`)?.classList.add('wall'); fail = 'Bonk! Pixel ha sbattuto contro il muro.'; break; }
-        st.r = nr; st.c = nc;
+        if (nr < 0 || nr >= R || nc < 0 || nc >= C) { $(`[data-rc="${st.r}-${st.c}"]`)?.classList.add('wall'); fail = 'Bonk! Pixel ha sbattuto contro il muro.'; sfx.bonk(); break; }
+        st.r = nr; st.c = nc; sfx.step();
       } else if (b.t === 'tl') st.d = (st.d + 3) % 4;
       else if (b.t === 'tr') st.d = (st.d + 1) % 4;
       else if (b.t === 'pk') {
         const ch = map[st.r][st.c], k = `${st.r}-${st.c}`;
-        if (ch === '.' || st.got.has(k)) { fail = 'Pixel ha provato a raccogliere, ma qui non c\'è nessuna lettera.'; break; }
-        st.got.add(k); st.bag.push(ch); $(`[data-rc="${k}"]`).classList.add('got'); paintBag();
+        if (ch === '.' || st.got.has(k)) { fail = 'Pixel ha provato a raccogliere, ma qui non c\'è nessuna lettera.'; sfx.err(); break; }
+        st.got.add(k); st.bag.push(ch); sfx.pick(); $(`[data-rc="${k}"]`).classList.add('got'); paintBag();
       }
       place();
       await sleep(380);
@@ -759,10 +880,11 @@ function bindRobot(sid, d, key) {
     const word = st.bag.join('');
     if (!word) { say('msg-inf-1', 'Pixel non ha raccolto nessuna lettera.', false); return; }
     if ((await key(sid, word)) === d.h) {
+      sfx.ok();
       say('msg-inf-1', `Pixel ha raccolto «${word}»: è il tuo sigillo!`, true);
       ui.ans[sid] = word; saveUi();
       setTimeout(() => act({ a: 'solve', s: sid, seal: word }), 900);
-    } else say('msg-inf-1', `Pixel ha raccolto «${word}»: non è la parola giusta. Segui il percorso lettera per lettera.`, false);
+    } else sfx.err(), say('msg-inf-1', `Pixel ha raccolto «${word}»: non è la parola giusta. Segui il percorso lettera per lettera.`, false);
   };
   reset(); paint();
 }
@@ -785,13 +907,13 @@ function bindClick(d) {
     if (!word) { say('msg-fin-3', 'Prima scrivi la parola che hai decifrato.', false); return; }
     const [r, c] = btn.dataset.ck.split('-').map(Number);
     if (field[r][c] === word[k]) {
-      btn.classList.add('got'); btn.disabled = true; k++; bag();
+      btn.classList.add('got'); btn.disabled = true; k++; bag(); sfx.pick();
       if (k === word.length) {
         say('msg-fin-3', `Pixel ha nello zaino «${word}»: il tuo pezzo della frase!`, true);
         ui.ans['fin.3'] = word; saveUi();
         setTimeout(() => act({ a: 'solve', s: 'fin.3', seal: word }), 900);
       } else say('msg-fin-3', '', true);
-    } else { say('msg-fin-3', `Ops: dopo ${k ? '«' + word.slice(0, k) + '»' : 'l\'inizio'} non viene la ${field[r][c]}. Il campo si azzera.`, false); resetF(); }
+    } else { sfx.err(); say('msg-fin-3', `Ops: dopo ${k ? '«' + word.slice(0, k) + '»' : 'l\'inizio'} non viene la ${field[r][c]}. Il campo si azzera.`, false); resetF(); }
   });
   $('#creset').onclick = resetF;
   bag();

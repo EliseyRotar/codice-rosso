@@ -74,6 +74,19 @@ function checkDoor(t, r, now) {
   if (r === 3 && !t.finished) { t.finished = now; log(t, 'Registro ripristinato! 🎉', now); }
 }
 
+// Punteggio: prove risolte, bonus per chi finisce (più veloce = più punti),
+// meno punti per errori e aiuti delle guide.
+export function score(t, now = Date.now()) {
+  let errors = 0;
+  for (let b = 1; b <= t.size; b++) errors += t.players[b].errTot || 0;
+  const helps = t.helps || 0;
+  const ms = t.started ? (t.finished || now) - t.started : 0;
+  let points = progress(t) * 10;
+  if (t.finished) points += 500 + Math.max(0, 75 - Math.floor(ms / 60000)) * 10;
+  points -= errors * 10 + helps * 100;
+  return { points: Math.max(0, points), errors, helps, ms };
+}
+
 const clean = s => String(s || '').replace(/[<>]/g, '').trim().slice(0, 30);
 
 // Applica un'azione. Restituisce true se lo stato è cambiato.
@@ -130,6 +143,7 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
       if (!admin && !act.manual) return false;
       for (let i = 0; i <= r; i++) { t.gate[i] = true; t.door[i] = true; }
       if (!t.started) t.started = now;
+      if (admin) t.helps = (t.helps || 0) + 1;
       log(t, `Porta aperta ${admin ? 'dalla guida' : 'con i sigilli'}: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
       if (r === 3 && !t.finished) { t.finished = now; log(t, 'Registro ripristinato! 🎉', now); }
       break;
@@ -146,6 +160,7 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
       if (r === 4 && !t.finished) t.finished = now;
       if (r < 4) t.finished = null;
       if (!t.started && (r > 0 || act.step === 'room')) t.started = now;
+      if (act.help) t.helps = (t.helps || 0) + 1;
       log(t, `Guida: salto a ${r >= 4 ? 'Finale' : (act.step === 'room' ? 'aula ' : 'cancello ') + ['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
       break;
     }
@@ -157,6 +172,7 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
       const idx = STAGES[room].indexOf(act.s);
       for (let i = 0; i <= idx; i++) t.players[b].done[STAGES[room][i]] = t.players[b].done[STAGES[room][i]] || now;
       if (SEAL_STAGE[room] === act.s) { t.players[b].seal[room] = clean(act.seal) || '✔'; checkDoor(t, ROOM_IDS.indexOf(room), now); }
+      t.helps = (t.helps || 0) + 1;
       log(t, `Guida: prova ${act.s} sbloccata per il badge ${b}`, now);
       break;
     }

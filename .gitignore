@@ -2,3 +2,5 @@ node_modules/
 dist/
 .wrangler/
 CLAUDE.md
+tests/out/
+tests/*.log

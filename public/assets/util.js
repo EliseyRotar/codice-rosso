@@ -90,3 +90,69 @@ export async function api(path, { method = 'GET', body, pin } = {}) {
     return { status: r.status, ...j };
   } catch { return { status: 0, ok: false, error: 'Rete non raggiungibile' }; }
 }
+
+// id del browser: serve al server per capire se lo stesso badge è aperto su un altro PC
+export function clientId() {
+  let id = store.get('cr.cid');
+  if (!id) { id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store.set('cr.cid', id); }
+  return id;
+}
+
+// Pallino di connessione fisso in alto a destra, su tutte le pagine.
+// state: 'on' | 'off' | 'local' | 'wait' ; pending: azioni in attesa di invio
+export function connPill(state, pending = 0) {
+  let el = document.getElementById('conn');
+  if (!el) { el = document.createElement('div'); el.id = 'conn'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  const L = { on: 'online', off: 'riconnessione…', local: 'modalità locale', wait: 'avvio del server…' };
+  el.className = 'conn ' + state;
+  el.innerHTML = `<span class="dot ${state === 'on' ? 'on' : state === 'local' ? 'local' : 'off'}"></span>${L[state] || state}${pending ? ` · ${pending} in attesa` : ''}`;
+  let b = document.getElementById('connbanner');
+  if (state === 'off') {
+    if (!b) { b = document.createElement('div'); b.id = 'connbanner'; b.className = 'connbanner'; document.body.appendChild(b); }
+    b.innerHTML = `⚠️ <b>Connessione persa.</b> Riconnessione in corso… ${pending ? `Le tue <b>${pending}</b> risposte sono salvate su questo PC e partono appena torna la rete.` : 'Puoi continuare a giocare: quello che fai viene salvato e inviato appena torna la rete.'}`;
+  } else if (b) b.remove();
+}
+
+// Timer globale della regia: millisecondi rimasti (null se non c'è)
+export function timerLeft(ev, serverNow) {
+  if (!ev || !ev.timerEnd) return null;
+  return ev.timerEnd - (ev.paused && ev.pausedAt ? ev.pausedAt : serverNow);
+}
+export const fmtClock = ms => {
+  const neg = ms < 0, s = Math.ceil(Math.abs(ms) / 1000);
+  return (neg ? '−' : '') + `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+// Overlay a schermo intero: porta che si spalanca
+export function doorFx(title, sub = '') {
+  const o = document.createElement('div');
+  o.className = 'doorfx';
+  o.innerHTML = `<div class="light"></div><div class="leaf l"><i></i></div><div class="leaf r"><i></i></div>
+    <div class="txt"><div class="big">🚪 ${esc(title)}</div>${sub ? `<div class="small">${esc(sub)}</div>` : ''}</div>`;
+  document.body.appendChild(o);
+  requestAnimationFrame(() => requestAnimationFrame(() => o.classList.add('open')));
+  setTimeout(() => o.classList.add('bye'), 2600);
+  setTimeout(() => o.remove(), 3300);
+}
+
+// Messaggio delle guide (resta finché non si chiude)
+export function msgFx(text, who = 'Messaggio dalle guide') {
+  document.querySelector('.msgfx')?.remove();
+  const o = document.createElement('div');
+  o.className = 'msgfx';
+  o.innerHTML = `<div class="card" role="alertdialog" aria-label="${esc(who)}"><div class="lbl">📣 ${esc(who)}</div><div class="text">${esc(text)}</div><button class="btn">Ok, ricevuto</button></div>`;
+  document.body.appendChild(o);
+  o.querySelector('button').onclick = () => o.remove();
+  setTimeout(() => o.querySelector('button')?.focus(), 50);
+}
+
+// Pausa per tutti
+export function pauseFx(on, text = 'Gioco in pausa: ascoltate le guide') {
+  let o = document.querySelector('.pausefx');
+  if (!on) { o?.remove(); return; }
+  if (o) return;
+  o = document.createElement('div');
+  o.className = 'pausefx';
+  o.innerHTML = `<div><div class="ic">⏸</div><div class="t">${esc(text)}</div><div class="s">Il gioco riprende da solo quando le guide tolgono la pausa.</div></div>`;
+  document.body.appendChild(o);
+}

@@ -9,9 +9,11 @@
     "dev": "npm run build && wrangler pages dev --port 8788 --binding SYNC_URL=http://localhost:8790",
     "deploy": "scripts/deploy.sh main",
     "start": "node server/index.mjs",
-    "deploy:sync:worker": "cd worker && wrangler deploy"
+    "deploy:sync:worker": "cd worker && wrangler deploy",
+    "test": "tests/run.sh"
   },
   "devDependencies": {
+    "playwright": "^1.63.0",
     "wrangler": "^4.173.0"
   },
   "description": "Codice Rosso: escape room di informatica (Cesare, binario, blocchi) con sync in tempo reale",

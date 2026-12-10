@@ -1,4 +1,4 @@
-name: Build
+name: Build e test
 
 on:
   push:
@@ -17,4 +17,29 @@ jobs:
       - name: Genera dati e bundle (verifica anche che ogni mappa di Pixel sia risolvibile)
         run: npm run build
       - name: Controllo sintassi dei moduli
-        run: for f in public/assets/*.js src/*.mjs src/*.js worker/index.js; do node --check "$f" 2>/dev/null || node --input-type=module --check < "$f"; done
+        run: for f in public/assets/*.js src/*.mjs src/*.js server/index.mjs worker/index.js; do node --check "$f" 2>/dev/null || node --input-type=module --check < "$f"; done
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Installa Chromium per Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Partita completa + funzioni di sync e regia
+        run: tests/run.sh
+      - name: Screenshot dei test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-test
+          path: |
+            tests/out/
+            tests/*.log
+          if-no-files-found: ignore
