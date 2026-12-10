@@ -5,10 +5,11 @@
   "scripts": {
     "build": "node scripts/build-data.mjs && node scripts/bundle.mjs",
     "icons": "node scripts/icons.cjs",
-    "dev:sync": "cd worker && wrangler dev --port 8790",
-    "dev": "npm run build && wrangler pages dev --port 8788",
-    "deploy:sync": "cd worker && wrangler deploy",
-    "deploy": "scripts/deploy.sh main"
+    "dev:sync": "PORT=8790 node server/index.mjs",
+    "dev": "npm run build && wrangler pages dev --port 8788 --binding SYNC_URL=http://localhost:8790",
+    "deploy": "scripts/deploy.sh main",
+    "start": "node server/index.mjs",
+    "deploy:sync:worker": "cd worker && wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4.173.0"
@@ -22,5 +23,9 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "redis": "^6.4.0",
+    "ws": "^8.23.2"
   }
 }

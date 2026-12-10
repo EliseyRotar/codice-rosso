@@ -15,6 +15,21 @@ export async function onRequest({ request, env, params }) {
   const hub = env.HUB ? env.HUB.get(env.HUB.idFromName('evento')) : null;
   const pin = request.headers.get('x-pin') || url.searchParams.get('pin');
 
+  // Sync esterno (server Node su Render): giro tutta l'API lì, WebSocket compreso.
+  if (env.SYNC_URL && !hub) {
+    const target = new URL('/api' + path + url.search, env.SYNC_URL);
+    if (request.headers.get('Upgrade') === 'websocket') return fetch(target.toString(), request);
+    const init = { method: request.method, headers: { 'content-type': 'application/json' } };
+    const xp = request.headers.get('x-pin'); if (xp) init.headers['x-pin'] = xp;
+    if (request.method === 'POST') init.body = await request.text();
+    try {
+      const r = await fetch(target.toString(), init);
+      return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    } catch {
+      return json({ ok: false, sync: false, error: 'Server di sync non raggiungibile' }, 503);
+    }
+  }
+
   if (path === '/health') return json({ ok: true, sync: !!hub });
 
   if (path.startsWith('/admin')) {
