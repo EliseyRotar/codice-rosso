@@ -8,7 +8,7 @@
 Cifrario di Cesare, sistema binario e programmazione a blocchi, giocati in squadra e sincronizzati su più PC.
 
 [![Sito](https://img.shields.io/badge/gioca-codice--rosso.pages.dev-ff3d57?style=for-the-badge)](https://codice-rosso.pages.dev)
-[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com) [![Render](https://img.shields.io/badge/Render-sync%20WebSocket-46e3b7?style=for-the-badge&logo=render&logoColor=white)](https://render.com)
+[![Sito](https://img.shields.io/badge/sito-codice--rosso.pages.dev-c0392b?style=for-the-badge)](https://codice-rosso.pages.dev) [![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com) [![Render](https://img.shields.io/badge/Render-sync%20WebSocket-46e3b7?style=for-the-badge&logo=render&logoColor=white)](https://render.com)
 [![Licenza MIT](https://img.shields.io/badge/licenza-MIT-51cf66?style=for-the-badge)](LICENSE)
 
 <img src="docs/screenshots/home.png" width="820" alt="Home del sito Codice Rosso">
