@@ -1,0 +1,189 @@
+<div align="center">
+
+<img src="public/logo.svg" width="150" alt="Logo Codice Rosso: campanella rossa tra parentesi graffe">
+
+# Codice Rosso
+
+**Escape room di informatica per la masterclass dell'ITIS Dalmine.**
+Cifrario di Cesare, sistema binario e programmazione a blocchi, giocati in squadra e sincronizzati su più PC.
+
+[![Sito](https://img.shields.io/badge/gioca-codice--rosso.pages.dev-ff3d57?style=for-the-badge)](https://codice-rosso.pages.dev)
+[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20Durable%20Objects-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com)
+[![Licenza MIT](https://img.shields.io/badge/licenza-MIT-51cf66?style=for-the-badge)](LICENSE)
+
+<img src="docs/screenshots/home.png" width="820" alt="Home del sito Codice Rosso">
+
+</div>
+
+---
+
+## La storia
+
+> Lunedì, ore 7:58. Suona la campanella, ma i monitor restano neri e il registro elettronico non risponde.
+> Sullo schermo della segreteria lampeggia un solo messaggio: *«Il futuro dell'informatica lo scrive…»*
+
+I ragazzi formano una squadra di 3 o 4, ognuno con un **badge** (🔍 Studioso, 🎒 Rappresentante, ⚽ Sportivo, 😎 Ribelle), e attraversano la scuola aula dopo aula per rimettere online il registro. In Presidenza scoprono chi l'ha spento: **Marconius**, un'intelligenza artificiale creata da un ex studente per trovare gli informatici del futuro. La frase ricomposta dalla squadra è il suo messaggio: **«Chi resta sempre curioso»**.
+
+## Come si gioca
+
+Ogni aula segue lo stesso schema, come proposto per la masterclass:
+
+1. **Spiegazione** dell'argomento da parte degli studenti-guida (con la pagina *Lezione* sul proiettore).
+2. **Esercizio di riscaldamento** fatto insieme: la soluzione è la parola d'ordine che apre l'aula.
+3. **Prove individuali**: ognuno risolve le sue sul proprio PC e ottiene un *sigillo*.
+4. **La porta** si apre da sola su tutti i PC quando l'ultimo della squadra ha il sigillo.
+
+| Aula | Argomento | Prove |
+|---|---|---|
+| 🔐 Lab SISTEMI | Cifrario di Cesare | parola-numero con la ruota, poi un indovinello che dà la chiave (n × 2 − 1) |
+| 💡 Lab TPSIT | Sistema binario | interruttori 8-4-2-1 per sbloccare il display, poi due quadri di lampadine e un'operazione |
+| 🤖 Lab INFO | Programmazione a blocchi | programmare il robot **Pixel** (avanti, gira, raccogli, ripeti) con blocchi contati |
+| 🏛️ Presidenza | Tutto insieme | lampadine → chiave → Cesare → gioco di Pixel: ogni badge ricava una parola della frase finale |
+
+Ci sono **tre percorsi (A, B, C)** con gli stessi passaggi ma dati diversi, così squadre nella stessa aula non si copiano. Durata: circa 75 minuti.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/cesare.png" alt="Ruota di Cesare"><br><sub><b>Ruota di Cesare</b>: si trascina col dito o col mouse, gira con la rotellina e le frecce, scatta sulla lettera e mostra la parola in chiaro in tempo reale.</sub></td>
+<td width="50%"><img src="docs/screenshots/pixel.png" alt="Robot Pixel a blocchi"><br><sub><b>Pixel</b>: programma a blocchi con il ciclo «ripeti», esecuzione animata passo per passo e numero di blocchi limitato.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/binario.png" alt="Lampadine binarie"><br><sub><b>Binario</b>: interruttori e quadri di lampadine.</sub></td>
+<td><img src="docs/screenshots/porta.png" alt="Porta sincronizzata"><br><sub><b>La porta</b>: si vede chi ha già il sigillo e chi è connesso.</sub></td>
+</tr>
+</table>
+
+## Funzionalità
+
+- **Un solo sito per tutti i badge**: il ragazzo scrive il codice squadra (4 caratteri) e sceglie il badge.
+- **Sincronizzazione in tempo reale** (WebSocket + Durable Object): nomi dei badge, cancelli, porte e finale compaiono su tutti i PC della squadra.
+- **Modalità locale** se la rete manca: ogni PC gioca da solo e la porta si apre scrivendo a mano i sigilli dei compagni.
+- **Pannello guide** (`/admin.html`, protetto da PIN):
+  - dashboard live di tutte le squadre: aula, prove fatte, chi è connesso, errori, cronometro;
+  - comandi a distanza: apri cancello o porta, salta a una fase, sblocca una prova a un badge, cambia percorso o numero di giocatori, azzera, elimina;
+  - soluzioni per percorso, copione da recitare, indizi da dare a voce, tempi e checklist;
+  - classifica.
+- **Pagine lezione** (`/lezione.html?r=ses|tps|inf|fin`) da proiettare, con strumenti interattivi e l'esercizio di riscaldamento.
+- **Classifica live** (`/classifica.html`) per il proiettore finale.
+- **Anti-tentativi**: dopo 3 errori di fila il badge si blocca per 10, 20, 30, 40 secondi.
+- **Pannello d'emergenza** nel gioco: 5 clic sul logo + PIN.
+- Responsive (anche da telefono), accessibile da tastiera, `prefers-reduced-motion` rispettato.
+- Logo, favicon (SVG + ICO), icone per la home del telefono, manifest e anteprima per i link.
+
+<table>
+<tr>
+<td width="60%"><img src="docs/screenshots/admin.png" alt="Pannello guide"></td>
+<td width="40%"><img src="docs/screenshots/mobile.png" alt="Versione telefono" width="260"></td>
+</tr>
+</table>
+
+## Per le guide: il giorno della masterclass
+
+1. Aprite `/admin.html` ed entrate con il PIN.
+2. Create una squadra per gruppo (o «Crea 3 squadre (A, B, C)»).
+3. Date ai ragazzi il **codice squadra**, oppure copiate dal pannello il link diretto di ogni badge (🔗).
+4. Uno della squadra scrive i nomi di tutti: compaiono subito sugli altri PC.
+5. In ogni aula: pagina *Lezione* sul proiettore → spiegazione → esercizio → parola d'ordine al cancello.
+6. Se una squadra si blocca: indizi dalla scheda *Copione*, oppure ⏭ per sbloccare una prova o «Vai» per saltare fase.
+7. Alla fine: `/classifica.html` sul proiettore.
+
+Parole d'ordine dei cancelli (uguali per tutti i percorsi): `REGISTRO` · `11` · `CICLO` · `CURIOSO`.
+PIN guide: `OD2026` (anche parola d'ordine di emergenza ai cancelli).
+
+## Architettura
+
+```
+Browser (index / admin / lezione / classifica)
+   │  HTTPS + WebSocket
+   ▼
+Cloudflare Pages ── _worker.js (pagine incorporate + API /api/*)
+   │  binding Durable Object "HUB"
+   ▼
+Worker codice-rosso-sync ── Durable Object Hub (SQLite): stato di tutte le squadre
+```
+
+- `public/assets/logic.js` contiene le regole del gioco (azioni, porte, salti di fase) ed è **la stessa** usata dal server e dal browser in modalità locale.
+- Il browser non riceve le soluzioni in chiaro: `scripts/build-data.mjs` pubblica solo gli hash SHA-256 delle risposte. Le soluzioni in chiaro arrivano al pannello guide solo dopo il PIN.
+
+```
+codice-rosso/
+├─ public/                 sito statico
+│  ├─ index.html           gioco dei ragazzi
+│  ├─ admin.html           pannello guide
+│  ├─ lezione.html         lezioni da proiettare
+│  ├─ classifica.html      classifica live
+│  ├─ logo.svg, favicon.*  identità grafica e icone
+│  └─ assets/
+│     ├─ game.js           schermate, prove, porta, finale
+│     ├─ cesare.js         ruota di Cesare (trascinabile e animata)
+│     ├─ logic.js          regole condivise client/server
+│     ├─ admin.js · lezione.js · classifica.js · util.js
+│     ├─ data.js           generato: dati delle prove + hash delle risposte
+│     └─ app.css           stile lavagna + quaderno
+├─ src/
+│  ├─ data.mjs             percorsi A/B/C con le soluzioni
+│  ├─ guide.mjs            copione, indizi, tempi, checklist
+│  └─ pages-worker.js      entry di Pages (serve file e API)
+├─ functions/api/[[path]].js   API (health, team, op, ws, admin, board)
+├─ worker/                 Worker + Durable Object per il sync
+├─ scripts/                build dati, icone, bundle, deploy
+└─ docs/screenshots/
+```
+
+## Sviluppo in locale
+
+Serve Node.js 20 o più recente.
+
+```bash
+npm install
+npm run build
+```
+
+Avviate il server di sync e il sito in due terminali:
+
+```bash
+npm run dev:sync
+```
+
+```bash
+npm run dev
+```
+
+Poi aprite http://localhost:8788 (gioco) e http://localhost:8788/admin.html (guide).
+
+## Pubblicazione
+
+```bash
+cd worker && npx wrangler deploy
+```
+
+```bash
+CLOUDFLARE_ACCOUNT_ID=<id> CLOUDFLARE_API_TOKEN=<token> scripts/deploy.sh main
+```
+
+Poi, una volta sola: progetto Pages `codice-rosso` → *Settings* → *Bindings* → *Durable Object*: nome `HUB`, namespace `codice-rosso-sync_Hub`. Rifate il deploy e controllate che `/api/health` risponda `"sync": true`.
+
+Il token deve avere i permessi **Cloudflare Pages: Edit** e **Workers Scripts: Edit**.
+
+### Cambiare il PIN
+
+Impostate `ADMIN_PIN` nelle variabili del progetto Pages **e** quando lanciate la build (l'hash del PIN finisce nel gioco per il pannello d'emergenza):
+
+```bash
+ADMIN_PIN=NUOVOPIN scripts/deploy.sh main
+```
+
+### Modificare le prove
+
+Tutto è in `src/data.mjs`: parole, spostamenti, numeri binari, mappe di Pixel e campi 5×5. La build verifica che ogni mappa sia risolvibile e calcola da sola il numero di blocchi concessi (minimo + 1).
+
+## Crediti
+
+- Idea e attività della masterclass: **prof. Andrea Maffi**, ITIS Dalmine.
+- Gioco originale *Codice Rosso* (versione a file HTML) e «Guida per le guide», da cui è partito questo sito.
+- [PixelRun](https://dogo2009yt.github.io/PixelRun/), usato per spiegare la programmazione a blocchi, è di un ragazzo di un'altra classe.
+- Font: [Kalam](https://fonts.google.com/specimen/Kalam), [Atkinson Hyperlegible](https://fonts.google.com/specimen/Atkinson+Hyperlegible), [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono).
+
+## Licenza
+
+[MIT](LICENSE)

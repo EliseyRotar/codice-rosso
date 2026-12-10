@@ -1,0 +1,9 @@
+name = "codice-rosso"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+
+# Sync: il Durable Object vive nel Worker "codice-rosso-sync" (cartella worker/).
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+script_name = "codice-rosso-sync"

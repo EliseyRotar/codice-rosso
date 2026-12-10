@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 64" role="img" aria-label="Codice Rosso">
+  <title>Codice Rosso</title>
+  <g fill="none" stroke="#f3efe3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 8c-6 0-7 3-7 8v8c0 4-2 6-5 8 3 2 5 4 5 8v8c0 5 1 8 7 8"/>
+    <path d="M80 8c6 0 7 3 7 8v8c0 4 2 6 5 8-3 2-5 4-5 8v8c0 5-1 8-7 8"/>
+  </g>
+  <circle cx="48" cy="9" r="4" fill="#ff3d57"/>
+  <path d="M48 12c-10 0-16 7.5-16 18v8.5L26.5 46h43L64 38.5V30c0-10.5-6-18-16-18z" fill="#ff3d57"/>
+  <path d="M40 18.5c-3 2-4.5 5.5-4.8 9.5" stroke="#ffd0d6" stroke-width="3" stroke-linecap="round" fill="none" opacity=".75"/>
+  <rect x="42" y="50" width="12" height="5" rx="1" fill="#ffe14d"/>
+</svg>

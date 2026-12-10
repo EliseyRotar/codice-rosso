@@ -1,0 +1,198 @@
+// Logica di squadra condivisa: la usano il server di sync (Durable Object)
+// e il browser in modalità senza rete. Funzioni pure su un oggetto "team".
+
+export const ROOM_IDS = ['ses', 'tps', 'inf', 'fin'];
+export const STAGES = {
+  ses: ['ses.1', 'ses.2'],
+  tps: ['tps.1', 'tps.2'],
+  inf: ['inf.1'],
+  fin: ['fin.1', 'fin.2', 'fin.3'],
+};
+export const SEAL_STAGE = { ses: 'ses.2', tps: 'tps.2', inf: 'inf.1', fin: 'fin.3' };
+
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function makeCode(rand = Math.random) {
+  let s = '';
+  for (let i = 0; i < 4; i++) s += CODE_ALPHABET[Math.floor(rand() * CODE_ALPHABET.length)];
+  return s;
+}
+
+const blankPlayer = () => ({ done: {}, seal: {}, err: 0 });
+
+export function newTeam({ code, name, route = 'A', size = 4 }, now = Date.now()) {
+  return {
+    code,
+    name: String(name || 'Squadra').slice(0, 40),
+    route: 'ABC'.includes(route) ? route : 'A',
+    size: size === 3 ? 3 : 4,
+    created: now,
+    started: null,
+    finished: null,
+    names: { 1: { n: '', c: '' }, 2: { n: '', c: '' }, 3: { n: '', c: '' }, 4: { n: '', c: '' } },
+    namesDone: false,
+    gate: [false, false, false, false],
+    door: [false, false, false, false],
+    players: { 1: blankPlayer(), 2: blankPlayer(), 3: blankPlayer(), 4: blankPlayer() },
+    log: [],
+    v: 0,
+  };
+}
+
+export const currentRoom = t => {
+  const i = t.door.indexOf(false);
+  return i < 0 ? 4 : i;
+};
+
+export function phaseLabel(t) {
+  const NAMES = ['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'];
+  if (!t.namesDone) return 'Registrazione badge';
+  const r = currentRoom(t);
+  if (r >= 4) return 'Finale ✔';
+  return (t.gate[r] ? '' : 'Cancello · ') + NAMES[r];
+}
+
+export function progress(t) {
+  // percentuale di prove risolte dalla squadra (solo badge in gioco)
+  let tot = 0, done = 0;
+  for (let b = 1; b <= t.size; b++) {
+    for (const r of ROOM_IDS) for (const s of STAGES[r]) { tot++; if (t.players[b].done[s]) done++; }
+  }
+  if (t.finished) return 100;
+  return Math.round((done / tot) * 100);
+}
+
+function log(t, m, now) {
+  t.log.push({ t: now, m });
+  if (t.log.length > 40) t.log.splice(0, t.log.length - 40);
+}
+
+function checkDoor(t, r, now) {
+  if (t.door[r]) return;
+  for (let b = 1; b <= t.size; b++) if (!t.players[b].seal[ROOM_IDS[r]]) return;
+  t.door[r] = true;
+  log(t, `Porta aperta: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
+  if (r === 3 && !t.finished) { t.finished = now; log(t, 'Registro ripristinato! 🎉', now); }
+}
+
+const clean = s => String(s || '').replace(/[<>]/g, '').trim().slice(0, 30);
+
+// Applica un'azione. Restituisce true se lo stato è cambiato.
+// admin=true abilita i comandi delle guide.
+export function apply(t, act, { now = Date.now(), admin = false } = {}) {
+  const a = act && act.a;
+  const b = Number(act.b);
+  const okBadge = b >= 1 && b <= 4;
+  switch (a) {
+    case 'names': {
+      if (t.namesDone && !admin && !act.force) return false;
+      for (const k of ['1', '2', '3', '4']) {
+        const x = act.names && act.names[k];
+        if (x) t.names[k] = { n: clean(x.n), c: clean(x.c) };
+      }
+      if (act.done && !t.namesDone) { t.namesDone = true; log(t, 'Badge registrati', now); }
+      break;
+    }
+    case 'gate': {
+      const r = Number(act.r);
+      if (!(r >= 0 && r < 4) || t.gate[r]) return false;
+      if (currentRoom(t) !== r && !admin) return false;
+      t.gate[r] = true;
+      if (!t.started) t.started = now;
+      log(t, `Cancello aperto: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}${okBadge ? ` (badge ${b})` : ''}`, now);
+      break;
+    }
+    case 'solve': {
+      if (!okBadge || typeof act.s !== 'string') return false;
+      const room = act.s.split('.')[0];
+      const r = ROOM_IDS.indexOf(room);
+      if (r < 0 || !STAGES[room].includes(act.s)) return false;
+      const p = t.players[b];
+      if (p.done[act.s]) return false;
+      p.done[act.s] = now;
+      p.err = 0;
+      if (SEAL_STAGE[room] === act.s) {
+        p.seal[room] = clean(act.seal) || '✔';
+        log(t, `Badge ${b}: sigillo ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
+        checkDoor(t, r, now);
+      }
+      break;
+    }
+    case 'err': {
+      if (!okBadge) return false;
+      t.players[b].err = (t.players[b].err || 0) + 1;
+      t.players[b].errTot = (t.players[b].errTot || 0) + 1;
+      break;
+    }
+    case 'door': {
+      // apertura manuale (sigilli digitati a mano, modalità senza rete) o comando guida
+      const r = Number(act.r);
+      if (!(r >= 0 && r < 4) || t.door[r]) return false;
+      if (!admin && !act.manual) return false;
+      for (let i = 0; i <= r; i++) { t.gate[i] = true; t.door[i] = true; }
+      if (!t.started) t.started = now;
+      log(t, `Porta aperta ${admin ? 'dalla guida' : 'con i sigilli'}: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
+      if (r === 3 && !t.finished) { t.finished = now; log(t, 'Registro ripristinato! 🎉', now); }
+      break;
+    }
+    case 'jump': {
+      // salta a una fase: r = 0..3 (step 'gate' o 'room'), r = 4 = finale
+      if (!admin) return false;
+      const r = Math.max(0, Math.min(4, Number(act.r) || 0));
+      t.namesDone = true;
+      for (let i = 0; i < 4; i++) {
+        t.door[i] = i < r;
+        t.gate[i] = i < r || (i === r && act.step === 'room');
+      }
+      if (r === 4 && !t.finished) t.finished = now;
+      if (r < 4) t.finished = null;
+      if (!t.started && (r > 0 || act.step === 'room')) t.started = now;
+      log(t, `Guida: salto a ${r >= 4 ? 'Finale' : (act.step === 'room' ? 'aula ' : 'cancello ') + ['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
+      break;
+    }
+    case 'unlock': {
+      // la guida segna come risolta una prova di un badge
+      if (!admin || !okBadge || !act.s) return false;
+      const room = act.s.split('.')[0];
+      if (!STAGES[room]) return false;
+      const idx = STAGES[room].indexOf(act.s);
+      for (let i = 0; i <= idx; i++) t.players[b].done[STAGES[room][i]] = t.players[b].done[STAGES[room][i]] || now;
+      if (SEAL_STAGE[room] === act.s) { t.players[b].seal[room] = clean(act.seal) || '✔'; checkDoor(t, ROOM_IDS.indexOf(room), now); }
+      log(t, `Guida: prova ${act.s} sbloccata per il badge ${b}`, now);
+      break;
+    }
+    case 'resetBadge': {
+      if (!admin || !okBadge) return false;
+      t.players[b] = blankPlayer();
+      log(t, `Guida: badge ${b} azzerato`, now);
+      break;
+    }
+    case 'reset': {
+      if (!admin) return false;
+      const keep = { code: t.code, name: t.name, route: t.route, size: t.size, created: t.created };
+      const fresh = newTeam(keep, now);
+      if (act.keepNames) { fresh.names = t.names; fresh.namesDone = t.namesDone; }
+      Object.keys(t).forEach(k => delete t[k]);
+      Object.assign(t, fresh);
+      log(t, 'Guida: squadra azzerata', now);
+      break;
+    }
+    case 'edit': {
+      if (!admin) return false;
+      if (act.name) t.name = String(act.name).slice(0, 40);
+      if (act.route && 'ABC'.includes(act.route) && act.route.length === 1) {
+        if (t.route !== act.route) log(t, `Guida: percorso ${act.route}`, now);
+        t.route = act.route;
+      }
+      if (act.size === 3 || act.size === 4) {
+        t.size = act.size;
+        const r = currentRoom(t);
+        if (r < 4) checkDoor(t, r, now);
+      }
+      break;
+    }
+    default:
+      return false;
+  }
+  t.v = (t.v || 0) + 1;
+  return true;
+}

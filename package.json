@@ -1,0 +1,26 @@
+{
+  "name": "codice-rosso",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-data.mjs && node scripts/bundle.mjs",
+    "icons": "node scripts/icons.cjs",
+    "dev:sync": "cd worker && wrangler dev --port 8790",
+    "dev": "npm run build && wrangler pages dev --port 8788",
+    "deploy:sync": "cd worker && wrangler deploy",
+    "deploy": "scripts/deploy.sh main"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.0"
+  },
+  "description": "Codice Rosso: escape room di informatica (Cesare, binario, blocchi) con sync in tempo reale",
+  "license": "MIT",
+  "homepage": "https://codice-rosso.pages.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EliseyRotar/codice-rosso.git"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
