@@ -8,7 +8,7 @@
 Cifrario di Cesare, sistema binario e programmazione a blocchi, giocati in squadra e sincronizzati su più PC.
 
 [![Sito](https://img.shields.io/badge/gioca-codice--rosso.pages.dev-ff3d57?style=for-the-badge)](https://codice-rosso.pages.dev)
-[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20Durable%20Objects-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com)
+[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com) [![Render](https://img.shields.io/badge/Render-sync%20WebSocket-46e3b7?style=for-the-badge&logo=render&logoColor=white)](https://render.com)
 [![Licenza MIT](https://img.shields.io/badge/licenza-MIT-51cf66?style=for-the-badge)](LICENSE)
 
 <img src="docs/screenshots/home.png" width="820" alt="Home del sito Codice Rosso">
@@ -56,7 +56,7 @@ Ci sono **tre percorsi (A, B, C)** con gli stessi passaggi ma dati diversi, cos�
 ## Funzionalità
 
 - **Un solo sito per tutti i badge**: il ragazzo scrive il codice squadra (4 caratteri) e sceglie il badge.
-- **Sincronizzazione in tempo reale** (WebSocket + Durable Object): nomi dei badge, cancelli, porte e finale compaiono su tutti i PC della squadra.
+- **Sincronizzazione in tempo reale** (WebSocket, server Node su Render): nomi dei badge, cancelli, porte e finale compaiono su tutti i PC della squadra.
 - **Modalità locale** se la rete manca: ogni PC gioca da solo e la porta si apre scrivendo a mano i sigilli dei compagni.
 - **Pannello guide** (`/admin.html`, protetto da PIN):
   - dashboard live di tutte le squadre: aula, prove fatte, chi è connesso, errori, cronometro;
@@ -87,6 +87,8 @@ Ci sono **tre percorsi (A, B, C)** con gli stessi passaggi ma dati diversi, cos�
 6. Se una squadra si blocca: indizi dalla scheda *Copione*, oppure ⏭ per sbloccare una prova o «Vai» per saltare fase.
 7. Alla fine: `/classifica.html` sul proiettore.
 
+> **Prima di iniziare:** il server di sync è sul piano gratuito di Render e dopo 15 minuti senza traffico va in pausa. Aprite `/admin.html` 5 minuti prima: il primo avvio può impiegare circa un minuto, poi resta sveglio finché qualcuno è connesso.
+
 Parole d'ordine dei cancelli (uguali per tutti i percorsi): `REGISTRO` · `11` · `CICLO` · `CURIOSO`.
 PIN guide: `OD2026` (anche parola d'ordine di emergenza ai cancelli).
 
@@ -97,10 +99,15 @@ Browser (index / admin / lezione / classifica)
    │  HTTPS + WebSocket
    ▼
 Cloudflare Pages ── _worker.js (pagine incorporate + API /api/*)
-   │  binding Durable Object "HUB"
+   │  inoltra /api/* e il WebSocket a SYNC_URL
    ▼
-Worker codice-rosso-sync ── Durable Object Hub (SQLite): stato di tutte le squadre
+Render: codice-rosso-sync ── server/index.mjs (Node + ws): stato di tutte le squadre
+   │
+   ▼
+Render Key Value (Redis) ── salvataggio dello stato
 ```
+
+In alternativa al server Node c'è anche la versione Durable Object in `worker/` (binding `HUB` su Pages): la Function usa quella se il binding esiste, altrimenti `SYNC_URL`. Senza nessuno dei due il gioco funziona in **modalità locale** (porte aperte a mano con i sigilli).
 
 - `public/assets/logic.js` contiene le regole del gioco (azioni, porte, salti di fase) ed è **la stessa** usata dal server e dal browser in modalità locale.
 - Il browser non riceve le soluzioni in chiaro: `scripts/build-data.mjs` pubblica solo gli hash SHA-256 delle risposte. Le soluzioni in chiaro arrivano al pannello guide solo dopo il PIN.
@@ -125,7 +132,9 @@ codice-rosso/
 │  ├─ guide.mjs            copione, indizi, tempi, checklist
 │  └─ pages-worker.js      entry di Pages (serve file e API)
 ├─ functions/api/[[path]].js   API (health, team, op, ws, admin, board)
-├─ worker/                 Worker + Durable Object per il sync
+├─ server/index.mjs        server di sync Node (Render)
+├─ worker/                 alternativa: Worker + Durable Object
+├─ render.yaml             configurazione del servizio Render
 ├─ scripts/                build dati, icone, bundle, deploy
 └─ docs/screenshots/
 ```
@@ -153,21 +162,21 @@ Poi aprite http://localhost:8788 (gioco) e http://localhost:8788/admin.html (gui
 
 ## Pubblicazione
 
-```bash
-cd worker && npx wrangler deploy
-```
+**Sito (Cloudflare Pages):**
 
 ```bash
 CLOUDFLARE_ACCOUNT_ID=<id> CLOUDFLARE_API_TOKEN=<token> scripts/deploy.sh main
 ```
 
-Poi, una volta sola: progetto Pages `codice-rosso` → *Settings* → *Bindings* → *Durable Object*: nome `HUB`, namespace `codice-rosso-sync_Hub`. Rifate il deploy e controllate che `/api/health` risponda `"sync": true`.
+Il token deve avere il permesso **Cloudflare Pages: Edit**.
 
-Il token deve avere i permessi **Cloudflare Pages: Edit** e **Workers Scripts: Edit**.
+**Sync (Render):** servizio web Node collegato a questo repo (`render.yaml`): build `npm ci --omit=dev`, avvio `node server/index.mjs`. Variabili: `REDIS_URL` (URL interno del Key Value), `ADMIN_PIN`. Ogni push su `main` lo ripubblica da solo.
+
+Nel progetto Pages impostate la variabile `SYNC_URL=https://codice-rosso-sync.onrender.com`, rifate il deploy e controllate che `/api/health` risponda `"sync": true`.
 
 ### Cambiare il PIN
 
-Impostate `ADMIN_PIN` nelle variabili del progetto Pages **e** quando lanciate la build (l'hash del PIN finisce nel gioco per il pannello d'emergenza):
+Impostate `ADMIN_PIN` nelle variabili del progetto Pages, del servizio Render **e** quando lanciate la build (l'hash del PIN finisce nel gioco per il pannello d'emergenza):
 
 ```bash
 ADMIN_PIN=NUOVOPIN scripts/deploy.sh main
