@@ -667,12 +667,12 @@ function doorInner(r) {
       <div><b>${esc(nm.n || ro.name)}</b> ${S.mode === 'online' ? `<span class="dot ${on ? 'on' : ''}" title="${on ? 'connesso' : 'non connesso'}" style="display:inline-block;width:8px;height:8px"></span>` : ''}
       <div class="st">${ok ? (fin ? '✔ parola pronta' : '✔ sigillo pronto') : '⏳ al lavoro'}</div></div></div>`);
   }
-  const manual = `<details class="manual" ${S.mode === 'local' ? 'open' : ''}><summary>${S.mode === 'local' ? 'Apri la porta con i sigilli di tutti' : 'Problemi di rete? Apri la porta scrivendo i sigilli a mano'}</summary>
-    <form id="doorf" autocomplete="off"><p class="muted" style="font-size:15px">Ognuno legge il proprio ${fin ? 'parola' : 'sigillo'}, nell'ordine dei badge.</p>
+  const manual = `<details class="manual" ${S.mode === 'local' || fin ? 'open' : ''}><summary>${fin ? 'Le parole di tutta la squadra' : S.mode === 'local' ? 'Apri la porta con i sigilli di tutti' : 'Problemi di rete? Apri la porta scrivendo i sigilli a mano'}</summary>
+    <form id="doorf" autocomplete="off"><p class="muted" style="font-size:15px">${fin ? 'Ognuno ha scoperto una parola sul suo PC: ditevele a voce e scrivetele qui, nell\'ordine dei badge. Insieme formano la frase che riaccende il registro.' : 'Ognuno legge il proprio sigillo, nell\'ordine dei badge.'}</p>
     ${Array.from({ length: t.size }, (_, i) => { const ro = DATA.roles[i]; return `<label class="f" for="ds-${i + 1}">${ro.emoji} ${esc(ro.name)}</label><input class="in mono" id="ds-${i + 1}" data-ds="${i + 1}" ${i + 1 === S.badge && mine ? `value="${esc(mine)}"` : ''}>`; }).join('')}
     <div class="answer"><button class="btn" data-lockable>${fin ? 'Ripristina il registro' : 'Apri la porta'}</button></div><div class="msg" id="dmsg"></div></form></details>`;
   return `<h3>${fin ? '🖥️ Il terminale di ripristino' : '🚪 La porta'}</h3>
-    ${mine ? `<p>Il tuo ${fin ? 'pezzo della frase' : 'sigillo'}: <b style="font-family:var(--mono)">${esc(mine)}</b>. ${S.mode === 'online' ? (fin ? 'Quando tutti hanno la loro parola il registro si riaccende da solo.' : 'Quando tutti hanno il sigillo la porta si apre da sola su tutti i PC.') : ''}</p>`
+    ${mine ? `<p>Il tuo ${fin ? 'pezzo della frase' : 'sigillo'}: <b style="font-family:var(--mono)">${esc(mine)}</b>. ${S.mode === 'online' ? (fin ? 'Non basta: il registro si riaccende solo quando qualcuno scrive qui sotto <b>le parole di tutti</b>. Parlatevi!' : 'Quando tutti hanno il sigillo la porta si apre da sola su tutti i PC.') : ''}</p>`
       : `<p>${fin ? 'Il registro si riaccende quando ogni badge ha ricomposto la sua parola.' : 'La porta si apre solo con i sigilli di tutti i badge della squadra.'} Completa le tue prove per ottenere il tuo.</p>`}
     <div class="seals">${seals.join('')}</div>${manual}`;
 }
@@ -737,13 +737,13 @@ function answerHTML(sid, label, mode = 'text') {
 
 function wheelHTML(sid, cipher, shift) {
   const hint = shift != null ? `Spostamento da usare: <b>${shift}</b> posti` : 'Trova tu lo spostamento giusto.';
-  return `<div class="wheel-host" data-wheel="${sid}" data-cipher="${cipher}" data-hint="${esc(hint)}"></div>`;
+  return `<div class="cap" style="margin-top:6px">Parola cifrata</div>${tiles(cipher)}<div class="wheel-host" data-wheel="${sid}" data-cipher="${cipher}" data-hint="${esc(hint)}"></div>`;
 }
 
 function switchesHTML(sid) {
   const v = ui.sw[sid] || '0000';
-  return `<div class="switches" role="group" aria-label="Interruttori">${[8, 4, 2, 1].map((w, i) => `<button type="button" class="sw" data-sw="${i}" aria-pressed="${v[i] === '1'}" aria-label="Interruttore da ${w}"><span class="w">${w}</span><span class="k"></span><span class="v">${v[i]}</span></button>`).join('')}</div>
-    <div class="combo" id="combo">Combinazione impostata: <b>${v}</b> = <b>${parseInt(v, 2)}</b></div>`;
+  return `<div class="switches" role="group" aria-label="Interruttori">${[8, 4, 2, 1].map((w, i) => `<button type="button" class="sw" data-sw="${i}" aria-pressed="${v[i] === '1'}" aria-label="Interruttore ${i + 1}"><span class="k"></span><span class="v">${v[i]}</span></button>`).join('')}</div>
+    <div class="combo" id="combo">Combinazione impostata: <b>${v}</b></div>`;
 }
 
 // ---- Pixel a blocchi
@@ -897,7 +897,7 @@ function bindRoom(r) {
 
   $$('[data-wheel]').forEach(host => {
     const sid = host.dataset.wheel;
-    mountWheel(host, { cipher: host.dataset.cipher, k: ui.wheel[sid] || 0, hint: host.dataset.hint, onChange: k => { ui.wheel[sid] = k; saveUi(); sfx.tick(); } });
+    mountWheel(host, { cipher: host.dataset.cipher, k: ui.wheel[sid] || 0, preview: false, hits: false, hint: host.dataset.hint, onChange: k => { ui.wheel[sid] = k; saveUi(); sfx.tick(); } });
   });
 
   $$('form[data-ans]').forEach(f => f.onsubmit = async e => {
@@ -925,7 +925,7 @@ function bindRoom(r) {
       const v = [...(ui.sw['tps.1'] || '0000')]; const i = Number(s.dataset.sw);
       v[i] = v[i] === '1' ? '0' : '1'; ui.sw['tps.1'] = v.join(''); saveUi(); sfx.click();
       s.setAttribute('aria-pressed', v[i] === '1'); s.querySelector('.v').textContent = v[i];
-      $('#combo').innerHTML = `Combinazione impostata: <b>${v.join('')}</b> = <b>${parseInt(v.join(''), 2)}</b>`;
+      $('#combo').innerHTML = `Combinazione impostata: <b>${v.join('')}</b>`;
     });
     $('#swtry').onclick = () => {
       if (locked()) return;

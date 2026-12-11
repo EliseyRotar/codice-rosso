@@ -12,6 +12,8 @@ const mod = (n, m = 26) => ((n % m) + m) % m;
  */
 export function mountWheel(el, opts = {}) {
   const cipher = (opts.cipher || '').toUpperCase();
+  // hits: false = nessuna lettera evidenziata (nel gioco: devono trovarle da soli)
+  const hl = opts.hits === false ? '' : cipher;
   let k = mod(opts.k || 0);
   let angle = k * STEP; // angolo accumulato (non ridotto: niente "giri lunghi")
   const uid = 'w' + Math.random().toString(36).slice(2, 8);
@@ -50,7 +52,7 @@ export function mountWheel(el, opts = {}) {
       <button type="button" class="btn ghost sm" data-zero aria-label="Torna a zero">⟲ 0</button>
     </div>
     <div class="cz-strip"><table>
-      <tr class="c"><th>cifrato</th>${[...AZ].map(c => `<td class="${cipher.includes(c) ? 'hit' : ''}">${c}</td>`).join('')}</tr>
+      <tr class="c"><th>cifrato</th>${[...AZ].map(c => `<td class="${hl.includes(c) ? 'hit' : ''}">${c}</td>`).join('')}</tr>
       <tr class="p"><th>in chiaro</th>${[...AZ].map(() => '<td></td>').join('')}</tr>
     </table></div>`;
 
@@ -64,7 +66,7 @@ export function mountWheel(el, opts = {}) {
     t.setAttribute('transform', `rotate(${(i * STEP).toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})`);
     t.setAttribute('class', cls); t.textContent = AZ[i]; g.appendChild(t); return t;
   };
-  const outerT = [...AZ].map((c, i) => txt(outerG, i, 138, 'cz-o' + (cipher.includes(c) ? ' hit' : '')));
+  const outerT = [...AZ].map((c, i) => txt(outerG, i, 138, 'cz-o' + (hl.includes(c) ? ' hit' : '')));
   const innerT = [...AZ].map((_, i) => txt(inG, i, 100, 'cz-i'));
   for (let i = 0; i < 26; i++) {
     const [x1, y1] = pt(i + 0.5, 117), [x2, y2] = pt(i + 0.5, 84);
@@ -85,7 +87,7 @@ export function mountWheel(el, opts = {}) {
       requestAnimationFrame(() => kText.classList.add('pop'));
     }
     // lettere interne evidenziate: quelle che stanno sotto le lettere cifrate
-    innerT.forEach((t, j) => t.classList.toggle('hit', cipher.includes(AZ[mod(j + k)])));
+    innerT.forEach((t, j) => t.classList.toggle('hit', hl.includes(AZ[mod(j + k)])));
     stripP.forEach((td, i) => { td.textContent = AZ[mod(i - k)]; });
     read.querySelector('.o').textContent = 'A'; read.querySelector('.i').textContent = AZ[mod(-k)];
     prevT.forEach((s, i) => {

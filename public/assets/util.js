@@ -162,15 +162,49 @@ export const fmtClock = ms => {
 };
 
 // Overlay a schermo intero: porta che si spalanca
+// Porta blindata del laboratorio (SVG): la serratura gira, i chiavistelli rientrano,
+// la spia diventa verde e i battenti scorrono di lato con una lama di luce.
+const LEAF = side => `<svg class="dleaf ${side}" viewBox="0 0 400 800" preserveAspectRatio="none" aria-hidden="true">
+  <defs><linearGradient id="dg-${side}" x1="0" x2="1"><stop offset="0" stop-color="#2b3a46"/><stop offset=".5" stop-color="#3d5060"/><stop offset="1" stop-color="#26343f"/></linearGradient>
+  <pattern id="dh-${side}" width="28" height="28" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="28" fill="#ffd43b"/><rect x="14" width="14" height="28" fill="#15191c"/></pattern></defs>
+  <rect width="400" height="800" fill="url(#dg-${side})"/>
+  <rect x="34" y="40" width="332" height="300" rx="10" fill="none" stroke="#1a242c" stroke-width="6"/><rect x="34" y="460" width="332" height="300" rx="10" fill="none" stroke="#1a242c" stroke-width="6"/>
+  <rect x="34" y="40" width="332" height="300" rx="10" fill="none" stroke="#56707f" stroke-width="2" transform="translate(2 2)"/>
+  <rect y="372" width="400" height="56" fill="url(#dh-${side})" opacity=".9"/>
+  ${[70, 200, 330, 470, 600, 730].map(y => `<circle cx="${side === 'l' ? 14 : 386}" cy="${y}" r="5" fill="#1a242c"/>`).join('')}
+  <g class="bolts">${[220, 400, 580].map(y => `<rect x="${side === 'l' ? 352 : 8}" y="${y - 10}" width="40" height="20" rx="4" fill="#9fb3bf" stroke="#1a242c" stroke-width="3"/>`).join('')}</g>
+</svg>`;
+const LOCK = `<svg class="dlock" viewBox="-110 -110 220 220" aria-hidden="true">
+  <circle r="104" fill="#1a242c"/><circle r="96" fill="#33444f" stroke="#56707f" stroke-width="3"/>
+  <g class="dial">${Array.from({ length: 24 }, (_, i) => `<rect x="-2" y="-90" width="4" height="${i % 6 ? 10 : 18}" fill="#9fb3bf" transform="rotate(${i * 15})"/>`).join('')}
+    <circle r="58" fill="#26343f" stroke="#9fb3bf" stroke-width="4"/><rect x="-8" y="-54" width="16" height="108" rx="6" fill="#9fb3bf"/><rect x="-54" y="-8" width="108" height="16" rx="6" fill="#9fb3bf"/><circle r="16" fill="#1a242c" stroke="#9fb3bf" stroke-width="4"/></g>
+  <circle class="led" cy="-74" r="7" fill="#ff3d57"/>
+</svg>`;
+const CHECK = `<svg class="dok" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="5"/><path d="M18 33l9 9 19-20" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 export function doorFx(title, sub = '') {
   const o = document.createElement('div');
   o.className = 'doorfx';
-  o.innerHTML = `<div class="light"></div><div class="leaf l"><i></i></div><div class="leaf r"><i></i></div>
-    <div class="txt"><div class="big">🚪 ${esc(title)}</div>${sub ? `<div class="small">${esc(sub)}</div>` : ''}</div>`;
+  o.innerHTML = `<div class="beam"></div>${LEAF('l')}${LEAF('r')}${LOCK}
+    <div class="txt">${CHECK}<div class="big">${esc(title)}</div>${sub ? `<div class="small">${esc(sub)}</div>` : ''}</div>`;
   document.body.appendChild(o);
-  requestAnimationFrame(() => requestAnimationFrame(() => o.classList.add('open')));
-  setTimeout(() => o.classList.add('bye'), 2600);
-  setTimeout(() => o.remove(), 3300);
+  const q = s => o.querySelector(s), reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const E = 'cubic-bezier(.7,0,.2,1)', T0 = reduce ? 0 : 700, T1 = reduce ? 0 : 1250;
+  const run = (el, k, opt) => el && el.animate(k, { fill: 'forwards', ...opt });
+  if (!reduce) {
+    run(q('.dlock .dial'), [{ transform: 'rotate(0)' }, { transform: 'rotate(-30deg)', offset: .3 }, { transform: 'rotate(270deg)' }], { duration: 700, easing: E });
+    o.querySelectorAll('.dleaf.l .bolts').forEach(b => run(b, [{ transform: 'translateX(0)' }, { transform: 'translateX(-34px)' }], { duration: 320, delay: 560, easing: E }));
+    o.querySelectorAll('.dleaf.r .bolts').forEach(b => run(b, [{ transform: 'translateX(0)' }, { transform: 'translateX(34px)' }], { duration: 320, delay: 560, easing: E }));
+  }
+  setTimeout(() => q('.dlock .led')?.setAttribute('fill', '#51cf66'), T0);
+  run(q('.dlock'), [{ opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.6)' }], { duration: 300, delay: T0 + 150, easing: E });
+  run(q('.beam'), [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(1)', offset: .25 }, { opacity: .9, transform: 'scaleX(60)' }], { duration: 1300, delay: T1, easing: E });
+  run(q('.dleaf.l'), [{ transform: 'translateX(0)' }, { transform: 'translateX(-3%)', offset: .12 }, { transform: 'translateX(-102%)' }], { duration: 1300, delay: T1, easing: E });
+  run(q('.dleaf.r'), [{ transform: 'translateX(0)' }, { transform: 'translateX(3%)', offset: .12 }, { transform: 'translateX(102%)' }], { duration: 1300, delay: T1, easing: E });
+  run(q('.txt'), [{ opacity: 0, transform: 'translateY(18px) scale(.94)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }], { duration: 600, delay: T1 + 700, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+  run(q('.dok path'), [{ strokeDashoffset: 60 }, { strokeDashoffset: 0 }], { duration: 500, delay: T1 + 900, easing: E });
+  setTimeout(() => run(o, [{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: 'ease-in' }), 3300);
+  setTimeout(() => o.remove(), 3950);
 }
 
 // Messaggio delle guide (resta finché non si chiude)

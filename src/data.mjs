@@ -27,7 +27,7 @@ export const WARMUPS = {
   ses: { text: 'Decifrate con il cifrario di Cesare (spostamento 3) la parola', show: 'UHJLVWUR', answer: 'REGISTRO' },
   tps: { text: 'Convertite in decimale il numero binario', show: '1011', answer: '11' },
   inf: { text: 'Come si chiama la struttura che fa ripetere i blocchi di un programma? (5 lettere)', show: 'C _ _ _ _', answer: 'CICLO' },
-  fin: { text: 'Nessun esercizio: le guide raccontano la storia e dicono la parola d\'ordine.', show: '', answer: 'CURIOSO' },
+  fin: { text: 'Ultimo esercizio: lo spostamento è il numero binario 101. Decifrate con il cifrario di Cesare la parola', show: 'HZWNTXT', answer: 'CURIOSO' },
 };
 
 // Per badge (indice 0..3 = Studioso, Rappresentante, Sportivo, Ribelle)

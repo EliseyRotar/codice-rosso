@@ -140,8 +140,13 @@ for (let i = 0; i < 3; i++) {
   }
   if (i === 1) { await p.waitForTimeout(400); await adm.screenshot({ path: OUT + '07-admin.png', fullPage: true }); }
 }
+// il registro non si riaccende da solo: i ragazzi si dicono le parole e uno le scrive tutte
+await P[0].waitForTimeout(800);
+ok(!(await P[0].$('.final')), 'finale: con tutte le parole pronte il registro non si accende da solo');
+for (let i = 0; i < P.length; i++) await P[0].fill(`#ds-${i + 1}`, SOL[i].fin.seal.toLowerCase());
+await P[0].click('#doorf button');
 for (const p of P) await p.waitForSelector('.final', { timeout: 8000 });
-ok(true, 'finale raggiunto su tutti i PC');
+ok(true, 'finale raggiunto su tutti i PC (parole di tutti scritte insieme)');
 await P[0].waitForTimeout(1500);
 await P[0].screenshot({ path: OUT + '08-final.png', fullPage: true });
 await adm.waitForTimeout(800);

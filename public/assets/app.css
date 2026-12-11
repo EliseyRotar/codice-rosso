@@ -293,20 +293,6 @@ button.bcard .d{font-size:14px;color:var(--ink2);margin-top:6px}
 .clock.low{color:#ff8a8a;animation:blink 1s steps(2) infinite}
 .clock.paused{color:var(--chalk2)}
 
-.doorfx{position:fixed;inset:0;z-index:80;pointer-events:none;perspective:1400px;overflow:hidden}
-.doorfx .light{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,#fff8d6 0,#ffe14d 25%,rgba(255,225,77,.25) 55%,rgba(10,33,30,.95) 85%);opacity:0;transition:opacity .9s}
-.doorfx .leaf{position:absolute;top:0;bottom:0;width:50.5%;background:linear-gradient(90deg,#5b3a1f,#7a4e2a 40%,#5b3a1f);box-shadow:inset 0 0 0 14px #3f2814,inset 0 0 0 18px #8a5d33;transition:transform 1.5s cubic-bezier(.6,.05,.3,1)}
-.doorfx .leaf i{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:#ffe14d;box-shadow:0 0 10px #ffe14d}
-.doorfx .leaf.l{left:0;transform-origin:left center}.doorfx .leaf.l i{right:34px}
-.doorfx .leaf.r{right:0;transform-origin:right center}.doorfx .leaf.r i{left:34px}
-.doorfx.open .leaf.l{transform:rotateY(-100deg)}
-.doorfx.open .leaf.r{transform:rotateY(100deg)}
-.doorfx.open .light{opacity:1}
-.doorfx .txt{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--ink);opacity:0;transform:scale(.7);transition:all .6s .7s cubic-bezier(.34,1.56,.64,1)}
-.doorfx.open .txt{opacity:1;transform:none}
-.doorfx .big{font-family:var(--hand);font-size:clamp(40px,7vw,84px);line-height:1.05;text-shadow:0 2px 0 #fff}
-.doorfx .small{font-size:clamp(18px,2.4vw,26px);font-weight:700;margin-top:8px}
-.doorfx.bye{opacity:0;transition:opacity .6s}
 
 .msgfx{position:fixed;inset:0;z-index:85;display:grid;place-items:center;background:rgba(5,15,13,.7);backdrop-filter:blur(3px);animation:fadein .25s}
 .msgfx .card{background:var(--paper);color:var(--ink);border-radius:16px;padding:28px 32px;max-width:min(640px,92vw);box-shadow:0 30px 80px rgba(0,0,0,.6);border-top:10px solid var(--hl);animation:popin .45s cubic-bezier(.34,1.56,.64,1)}
@@ -399,3 +385,16 @@ button.bcard .d{font-size:14px;color:var(--ink2);margin-top:6px}
 .countfx .s{color:var(--chalk2);font-size:20px}
 @keyframes cpop{0%{transform:scale(1.8);opacity:0}30%{transform:scale(1);opacity:1}100%{transform:scale(.92);opacity:.9}}
 @media (prefers-reduced-motion:reduce){.countfx .n{animation:none}}
+
+/* porta blindata del laboratorio (SVG + Web Animations) */
+.doorfx{position:fixed;inset:0;z-index:80;pointer-events:none;overflow:hidden;background:radial-gradient(circle at 50% 50%,#fff8d6 0,#ffe14d 22%,#1d3f38 70%,#0a211e 100%)}
+.doorfx .dleaf{position:absolute;top:0;width:50.2%;height:100%;filter:drop-shadow(0 0 18px rgba(0,0,0,.6))}
+.doorfx .dleaf.l{left:0}.doorfx .dleaf.r{right:0}
+.doorfx .dlock{position:absolute;left:50%;top:50%;width:min(30vw,220px);height:auto;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 16px rgba(0,0,0,.55))}
+.doorfx .dlock .led{transition:fill .2s;filter:drop-shadow(0 0 6px currentColor)}
+.doorfx .beam{position:absolute;left:50%;top:0;bottom:0;width:6px;margin-left:-3px;background:linear-gradient(90deg,transparent,#fffbe6,transparent);opacity:0;box-shadow:0 0 60px 20px rgba(255,236,150,.6)}
+.doorfx .txt{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;color:var(--ink);opacity:0}
+.doorfx .dok{width:72px;height:72px;color:#2f9e44;margin-bottom:10px}
+.doorfx .dok path{stroke-dasharray:60;stroke-dashoffset:60}
+.doorfx .big{font-family:var(--hand);font-size:clamp(38px,7vw,76px);line-height:1.05}
+.doorfx .small{font-size:20px;margin-top:8px;font-weight:600}

@@ -68,7 +68,8 @@ function log(t, m, now) {
 }
 
 function checkDoor(t, r, now) {
-  if (t.door[r]) return;
+  // il terminale finale non si apre da solo: i ragazzi si dicono le parole e le scrivono tutte insieme
+  if (t.door[r] || r === 3) return;
   for (let b = 1; b <= t.size; b++) if (!t.players[b].seal[ROOM_IDS[r]]) return;
   t.door[r] = true;
   log(t, `Porta aperta: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
