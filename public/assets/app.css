@@ -382,3 +382,20 @@ button.bcard .d{font-size:14px;color:var(--ink2);margin-top:6px}
 @media (max-width:1000px){.pres,.sl-two{grid-template-columns:1fr}.sl{padding:22px 20px 26px 60px}}
 .resume{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding:10px 14px;border:2px dashed var(--ink2);border-radius:10px;font-size:15px}
 .resume>div{flex:1;min-width:200px}
+
+/* registrazione: quanti siete, pronto, conto alla rovescia */
+.sizepick{display:inline-flex;border:2px solid var(--ink);border-radius:12px;overflow:hidden;margin-bottom:6px}
+.sizepick button{font:inherit;font-weight:700;padding:10px 18px;background:#fff;color:var(--ink);border:0;cursor:pointer}
+.sizepick button+button{border-left:2px solid var(--ink)}
+.sizepick button.on{background:var(--hl);box-shadow:inset 0 -4px 0 rgba(0,0,0,.15)}
+.rdy{margin-top:10px;font-weight:700;font-size:14px;padding:6px 10px;border-radius:8px;background:#f1f3f9;color:var(--ink2);text-align:center}
+.rdy.on{background:#d3f9d8;color:#1b5e20}
+.readybar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:6px}
+.readybar #rdycount{font-size:17px}
+.countfx{position:fixed;inset:0;z-index:86;display:grid;place-items:center;text-align:center;background:rgba(5,15,13,.9);backdrop-filter:blur(6px);animation:fadein .25s}
+.countfx .k{font-family:var(--hand);font-size:clamp(28px,4vw,46px);color:var(--chalk)}
+.countfx .n{font-family:var(--hand);font-size:clamp(120px,22vw,260px);line-height:1;color:var(--hl);animation:cpop .9s ease-out}
+.countfx.go .n{color:#51cf66}
+.countfx .s{color:var(--chalk2);font-size:20px}
+@keyframes cpop{0%{transform:scale(1.8);opacity:0}30%{transform:scale(1);opacity:1}100%{transform:scale(.92);opacity:.9}}
+@media (prefers-reduced-motion:reduce){.countfx .n{animation:none}}

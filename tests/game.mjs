@@ -17,7 +17,7 @@ const adm = await page(1300, 900);
 await adm.goto(BASE + '/admin.html');
 await adm.fill('#pin', 'od2026'); await adm.click('text=Entra');
 await adm.waitForSelector('#newt');
-await adm.selectOption('#tr', 'B'); await adm.selectOption('#ts', '3');
+await adm.selectOption('#tr', 'B');
 await adm.click('#newt button');
 await adm.waitForSelector('.tcard');
 const code = await adm.$$eval('.tcard', els => els[els.length - 1].id.slice(3));
@@ -31,10 +31,17 @@ for (let i = 1; i <= 3; i++) {
   await p.goto(BASE + '/');
   await p.fill('#code', code.toLowerCase()); await p.click('#join button');
   await p.waitForSelector(`[data-b="${i}"]`); await p.click(`[data-b="${i}"]`);
-  await p.waitForSelector('#regnames');
+  await p.waitForSelector('#ready');
   P.push(p);
 }
 await P[0].screenshot({ path: OUT + '01-names.png', fullPage: true });
+// sono solo in 3: lo scelgono loro
+await P[0].click('[data-size="3"]');
+await P[2].waitForSelector('[data-size="3"].on', { timeout: 5000 }).catch(() => {});
+ok(!!(await P[2].$('[data-size="3"].on')), 'squadra da 3 scelta dai ragazzi e sincronizzata');
+// pronto senza nome: non si può
+await P[1].click('#ready'); await P[1].waitForTimeout(300);
+ok(/nome/.test(await P[1].textContent('#nmsg')), 'senza nomi «Sono pronto» non parte');
 // il giocatore 1 scrive tutti i nomi
 const NAMES = [['Giulia', 'Rossi'], ['Marco', 'Bianchi'], ['Sara', 'Verdi']];
 await P[0].fill('#tname', 'I Bit Ribelli');
@@ -42,8 +49,17 @@ for (let i = 1; i <= 3; i++) { await P[0].fill(`#nm-${i}-n`, NAMES[i - 1][0]); a
 await P[1].waitForTimeout(900);
 ok(await P[1].inputValue('#nm-1-n') === 'Giulia', 'nomi sincronizzati tra i PC');
 ok(await P[2].inputValue('#tname') === 'I Bit Ribelli', 'nome della squadra scelto dai ragazzi e sincronizzato');
-await P[0].click('#regnames');
-for (const p of P) { await p.waitForSelector('#enter'); }
+// ognuno preme «Sono pronto» sul suo PC
+await P[0].click('#ready'); await P[1].click('#ready');
+await P[2].waitForTimeout(600);
+ok(/2 su 3/.test(await P[2].textContent('#rdycount')), 'pronti 2 su 3: si aspetta il terzo');
+ok(!(await P[2].$('.countfx')), 'nessun conto alla rovescia finché non sono pronti tutti');
+await P[2].screenshot({ path: OUT + '01b-pronti.png', fullPage: true });
+await P[2].click('#ready');
+const cf = await Promise.all(P.map(p => p.waitForSelector('.countfx', { timeout: 5000 }).then(() => true).catch(() => false)));
+ok(cf.every(Boolean), 'tutti pronti: conto alla rovescia su tutti i PC');
+await P[0].screenshot({ path: OUT + '01c-countdown.png' });
+for (const p of P) { await p.waitForSelector('#enter'); await p.waitForSelector('.countfx', { state: 'detached', timeout: 8000 }); }
 await P[0].screenshot({ path: OUT + '02-intro.png', fullPage: true });
 for (const p of P) await p.click('#enter');
 

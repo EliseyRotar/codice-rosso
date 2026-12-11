@@ -1,6 +1,6 @@
 // Codice Rosso — pannello delle guide.
 import { DATA } from './data.js';
-import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES, score } from './logic.js';
+import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES, score, readyCount } from './logic.js';
 import { esc, $, $$, store, toast, fmtTime, Live, api, connPill, timerLeft, fmtClock } from './util.js';
 import { sfx, muteButton } from './sound.js';
 
@@ -134,7 +134,7 @@ function teamsShell() {
       <div><label class="f" for="ts">Giocatori</label><select id="ts" class="in"><option value="4">4</option><option value="3">3</option></select></div>
       <button class="btn">Crea squadra</button>
     </form>
-    <p class="muted" style="font-size:15px;margin-top:12px">Squadre nella stessa aula su percorsi diversi, così non si copiano. Ogni squadra riceve un codice di 4 caratteri da dare ai ragazzi. Il <b>nome</b> lo scelgono i ragazzi all'inizio (se lo scrivete qui lo trovano già compilato).
+    <p class="muted" style="font-size:15px;margin-top:12px">Squadre nella stessa aula su percorsi diversi, così non si copiano. Ogni squadra riceve un codice di 4 caratteri da dare ai ragazzi. Il <b>nome</b> e <b>quanti sono (3 o 4)</b> li scelgono i ragazzi all'inizio; poi ognuno preme «Sono pronto» e parte il conto alla rovescia. Se scrivete il nome qui lo trovano già compilato.
       <button class="btn ghost sm" id="three">Crea 3 squadre (A, B, C)</button></p>
   </section>
   <div id="teams"></div>
@@ -218,7 +218,7 @@ function cardHTML(t) {
         <div class="muted" style="font-family:var(--mono);font-size:13px" data-timer="${t.code}"></div>
         <div class="muted" style="font-family:var(--mono);font-size:13px">⭐ ${sc.points} · ❌ ${sc.errors} · 🆘 ${sc.helps}</div></div></div>
     <div class="bar" style="color:var(--ink2);margin:10px 0"><span class="t" style="border-color:var(--ink)"><i style="width:${p}%;background:repeating-linear-gradient(90deg,#51cf66 0 8px,transparent 8px 10px)"></i></span><span>${p}%</span></div>
-    ${t.namesDone ? '' : '<p class="muted" style="font-size:14px">⏳ Stanno registrando i nomi sui badge.</p>'}
+    ${t.namesDone ? '' : `<p class="muted" style="font-size:14px">⏳ Stanno registrando la squadra · pronti <b>${readyCount(t)} su ${t.size}</b> (si parte quando sono pronti tutti).</p>`}
     <table style="width:100%;border-collapse:collapse;font-size:15px">${rows.join('')}</table>
     <div class="row" style="margin-top:12px">
       ${r < 4 && !t.gate[r] ? `<button class="btn sm" data-gate="${r}">🔓 Apri cancello</button>` : ''}

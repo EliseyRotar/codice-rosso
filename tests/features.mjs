@@ -25,7 +25,7 @@ await adm.waitForSelector('.tcard');
 const code = await adm.$$eval('.tcard', els => els[els.length - 1].id.slice(3));
 
 const p1 = await page();
-await p1.goto(`${BASE}/?t=${code}&b=1`); await p1.waitForSelector('#regnames');
+await p1.goto(`${BASE}/?t=${code}&b=1`); await p1.waitForSelector('#ready');
 ok(await p1.$eval('#conn', e => e.textContent.includes('online')), 'pallino connessione: online');
 
 // doppio badge
@@ -51,7 +51,9 @@ await p1.click('.msgfx button');
 
 // timer + pausa
 await adm.fill('#tmin', '30'); await adm.click('#tgo');
-await p1.fill('#tname', 'Prova Regia'); await p1.fill('#nm-2-n', 'Bo'); await p1.fill('#nm-3-n', 'Cy'); await p1.fill('#nm-4-n', 'Di'); await p1.click('#regnames');
+await p1.fill('#tname', 'Prova Regia'); await p1.fill('#nm-2-n', 'Bo'); await p1.fill('#nm-3-n', 'Cy'); await p1.fill('#nm-4-n', 'Di'); await p1.waitForTimeout(800);
+// gli altri PC non ci sono: la guida fa partire la squadra
+await fetch(`${BASE}/api/admin`, { method: 'POST', headers: { 'x-pin': 'OD2026', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'act', code, act: { a: 'names', done: true } }) });
 await p1.waitForSelector('#enter'); await p1.click('#enter');
 await p1.waitForTimeout(1200);
 const clk = await p1.$eval('#clock', e => e.textContent);
@@ -116,21 +118,21 @@ const tabs = [];
 for (let i = 1; i <= 4; i++) {
   const t = await bctx.newPage(); t.on('pageerror', e => errs.push(e.message));
   await t.goto(BASE + '/'); await t.fill("#code", code2); await t.click('#join button');
-  await t.waitForSelector(`[data-b="${i}"]`); await t.click(`[data-b="${i}"]`); await t.waitForSelector('#regnames');
+  await t.waitForSelector(`[data-b="${i}"]`); await t.click(`[data-b="${i}"]`); await t.waitForSelector('#ready');
   tabs.push(t);
 }
 await tabs[0].waitForTimeout(1200);
 const on2 = (await (await fetch(`${BASE}/api/team?code=${code2}`)).json()).online || [];
 ok(on2.length === 4, '4 schede dello stesso browser = 4 badge connessi: ' + JSON.stringify(on2));
 ok(!(await tabs[3].$('.dupfx')), 'nessun falso avviso di badge doppio tra schede diverse');
-await tabs[0].reload(); await tabs[0].waitForSelector('#regnames');
+await tabs[0].reload(); await tabs[0].waitForSelector('#ready');
 
 ok(await tabs[0].$eval('.bcard .tag', e => e.textContent) === 'sei tu', 'ricaricando la scheda il badge resta il suo');
 tabs[3].on('dialog', d => d.accept());
 await tabs[3].click('#exit'); await tabs[3].waitForSelector('#code');
 await tabs[3].fill('#code', code); await tabs[3].click('#join button');
 ok(!!(await tabs[3].waitForSelector('[data-b="2"]', { timeout: 5000 }).catch(() => null)), 'pulsante Esci: si può entrare in un\'altra squadra');
-await tabs[3].click('[data-b="2"]'); await tabs[3].waitForSelector('.final, #gatein, #regnames, #enter').catch(() => {});
+await tabs[3].click('[data-b="2"]'); await tabs[3].waitForSelector('.final, #gatein, #ready, #enter').catch(() => {});
 const fresh = await bctx.newPage(); await fresh.goto(BASE + '/'); await fresh.waitForSelector('#code');
 await fresh.waitForSelector('#resume .resume', { timeout: 5000 }).catch(() => {});
 ok(!!(await fresh.$('#resume .resume')), 'scheda nuova: home con codice libero + «Riprendi»');

@@ -30,6 +30,7 @@ export function newTeam({ code, name, route = 'A', size = 4 }, now = Date.now())
     finished: null,
     names: { 1: { n: '', c: '' }, 2: { n: '', c: '' }, 3: { n: '', c: '' }, 4: { n: '', c: '' } },
     namesDone: false,
+    ready: { 1: false, 2: false, 3: false, 4: false },
     gate: [false, false, false, false],
     door: [false, false, false, false],
     players: { 1: blankPlayer(), 2: blankPlayer(), 3: blankPlayer(), 4: blankPlayer() },
@@ -74,6 +75,15 @@ function checkDoor(t, r, now) {
   if (r === 3 && !t.finished) { t.finished = now; log(t, 'Registro ripristinato! 🎉', now); }
 }
 
+// Tutti i badge in gioco hanno premuto «Sono pronto»: si parte dopo il conto alla rovescia
+export const COUNTDOWN = 4000;
+export const readyCount = t => { let n = 0; for (let b = 1; b <= t.size; b++) if (t.ready && t.ready[b]) n++; return n; };
+function checkStart(t, now) {
+  if (t.namesDone || readyCount(t) < t.size) return;
+  t.namesDone = true; t.namesDoneAt = now; t.startAt = now + COUNTDOWN;
+  log(t, 'Tutti pronti: si parte!', now);
+}
+
 // Punteggio: prove risolte, bonus per chi finisce (più veloce = più punti),
 // meno punti per errori e aiuti delle guide.
 // Il tempo in pausa (regia) non conta: t.pausedMs + l'eventuale pausa in corso (ev).
@@ -112,7 +122,30 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
         const x = act.names && act.names[k];
         if (x) t.names[k] = { n: clean(x.n), c: clean(x.c) };
       }
-      if (act.done && !t.namesDone) { t.namesDone = true; t.namesDoneAt = now; log(t, 'Badge registrati', now); }
+      // partenza forzata solo per le guide (o un PC da solo in modalità locale): i ragazzi usano «Sono pronto»
+      if (act.done && !t.namesDone && (admin || t.code === 'LOCALE')) { t.namesDone = true; t.namesDoneAt = now; log(t, 'Badge registrati', now); }
+      break;
+    }
+    case 'size': {
+      // quanti sono nella squadra: lo scelgono i ragazzi prima di partire (le guide sempre)
+      const n = Number(act.n);
+      if ((t.namesDone && !admin) || (n !== 3 && n !== 4) || t.size === n) return false;
+      t.size = n;
+      t.ready ||= {};
+      if (n === 3) t.ready[4] = false;
+      log(t, `Squadra da ${n}`, now);
+      checkStart(t, now);
+      break;
+    }
+    case 'ready': {
+      if (t.namesDone || !okBadge || b > t.size) return false;
+      const on = !!act.on;
+      t.ready ||= {};
+      if (!!t.ready[b] === on) return false;
+      // pronto solo con il proprio nome scritto e il nome della squadra scelto
+      if (on && (!String((t.names[b] || {}).n || '').trim() || !t.nameSet || String(t.name || '').trim().length < 2)) return false;
+      t.ready[b] = on;
+      checkStart(t, now);
       break;
     }
     case 'gate': {

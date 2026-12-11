@@ -1,6 +1,6 @@
 // Codice Rosso — pagina del giocatore.
 import { DATA } from './data.js';
-import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam, score } from './logic.js';
+import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam, score, readyCount } from './logic.js';
 import { esc, $, $$, norm, normNum, H, store, tab, toast, confetti, Live, api, clientId, connPill, timerLeft, fmtClock, fmtTime, doorFx, msgFx, pauseFx } from './util.js';
 import { mountWheel } from './cesare.js';
 import { sfx, muteButton } from './sound.js';
@@ -150,12 +150,12 @@ function badgePicker(team, online) {
       <h2>Chi sei nella squadra «${esc(team.name)}»?</h2>
       <p>Ogni PC prende <b>un badge</b>. Sceglilo insieme ai compagni: ognuno il suo.</p>
       <div class="badges">${DATA.roles.map(r => {
-        const off = r.id > team.size, on = online.includes(r.id), nm = team.names[r.id];
+        const off = r.id > team.size && team.namesDone, extra = r.id > team.size && !team.namesDone, on = online.includes(r.id), nm = team.names[r.id];
         return `<button class="bcard ${off ? 'off' : ''}" style="--c:${r.color}" data-b="${r.id}" ${off ? 'disabled' : ''}>
           ${on ? '<span class="tag">già connesso</span>' : ''}
           <div class="h"><span class="e">${r.emoji}</span>${esc(r.name)}</div>
           ${nm && nm.n ? `<div><b>${esc(nm.n)} ${esc(nm.c)}</b></div>` : ''}
-          <div class="d">${off ? 'Non gioca nelle squadre da 3.' : esc(r.desc)}</div></button>`;
+          <div class="d">${off ? 'La squadra gioca in 3.' : extra ? '<b>Siete in 3:</b> sceglilo solo se arriva il quarto compagno.' : esc(r.desc)}</div></button>`;
       }).join('')}</div>
       <button class="btn ghost sm" id="back">← Cambia codice</button>
     </section></div>`;
@@ -170,6 +170,8 @@ function badgePicker(team, online) {
 function pickBadge(team, badge, online) {
   setSession({ mode: 'online', team: team.code, badge });
   startOnline(team, badge, online);
+  // il quarto compagno arriva in una squadra da 3 non ancora partita: si gioca in 4
+  if (badge > team.size && !team.namesDone) act({ a: 'size', n: 4 });
 }
 
 function miniTop() {
@@ -261,7 +263,10 @@ function notifyChanges(a, b) {
     setTimeout(() => confetti(60), 900);
   }
   for (let r = 0; r < 4; r++) if (!a.gate[r] && b.gate[r] && currentRoom(b) === r && !opened.length) { sfx.ok(); toast(`🔓 ${ROOM_NAMES[r]} aperto!`); }
-  if (!a.namesDone && b.namesDone) { sfx.enter(); toast('✔ Badge registrati: si parte!'); }
+  if (!a.namesDone && b.namesDone) countdown();
+  // un compagno ha premuto «Sono pronto»
+  if (!b.namesDone && b.ready) for (let k = 1; k <= b.size; k++) if (k !== S.badge && b.ready[k] && !(a.ready && a.ready[k])) sfx.up2();
+  if (!b.namesDone && a.size !== b.size) { sfx.click(); toast(`La squadra ora gioca in ${b.size}`); }
   // un compagno ha appena ottenuto il suo sigillo
   const r = currentRoom(b), id = ROOM_IDS[r];
   if (!opened.length && r < 4 && a.door[r] === b.door[r]) {
@@ -272,6 +277,28 @@ function notifyChanges(a, b) {
       sfx.seal(); toast(`${ro.emoji} ${nm.n || ro.name} ha ${r === 3 ? 'la sua parola' : 'il sigillo'}!${left ? ` Ne mancano ${left}.` : ''}`);
     }
   }
+}
+
+// 3… 2… 1… via! uguale su tutti i PC (orario del server)
+function countdown() {
+  const end = S.team && S.team.startAt;
+  if (!end || document.querySelector('.countfx')) return;
+  const o = document.createElement('div');
+  o.className = 'countfx';
+  o.innerHTML = `<div><div class="k">Tutti pronti!</div><div class="n"></div><div class="s">${esc(S.team.name)}</div></div>`;
+  document.body.appendChild(o);
+  let last = null;
+  const step = () => {
+    const left = end - (Date.now() + S.skew);
+    if (left <= 0) {
+      o.querySelector('.n').textContent = 'Via!'; o.classList.add('go'); sfx.go();
+      setTimeout(() => o.remove(), 900); return;
+    }
+    const n = Math.ceil(left / 1000);
+    if (n !== last) { last = n; const el = o.querySelector('.n'); el.textContent = Math.min(n, 3); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; if (n <= 3) sfx.count(); }
+    setTimeout(step, 100);
+  };
+  step();
 }
 
 function dupWarning(badge) {
@@ -341,7 +368,7 @@ function presence() {
   const t = S.team, sc = screen(), r = currentRoom(t);
   let d;
   if (locked()) d = '⏳ bloccato per troppi errori';
-  else if (sc === 'names') d = 'registra i nomi';
+  else if (sc === 'names') d = (S.team.ready || {})[S.badge] ? '✔ pronto, aspetta i compagni' : 'registra i nomi';
   else if (sc === 'intro') d = 'legge la storia';
   else if (sc === 'bench') d = 'in panchina';
   else if (sc === 'final') d = '🏁 finale';
@@ -398,6 +425,8 @@ function render(force = false) {
   // nuova schermata o nuova aula: si riparte dall'alto (dentro la stessa aula si resta dove si era)
   if (force || sc !== 'room' || S.lastRoom !== r) window.scrollTo({ top: 0 });
   S.lastRoom = r;
+  // pagina aperta (o ricaricata) durante il conto alla rovescia
+  if (S.team.startAt && S.team.startAt > Date.now() + S.skew) countdown();
   presence();
 }
 
@@ -463,6 +492,16 @@ function paintLive(sc) {
       if (el && document.activeElement !== el) el.value = S.team.names[b][k] || '';
     }
     $$('[data-live-b]').forEach(el => { const b = Number(el.dataset.liveB); el.classList.toggle('hide', !S.online.includes(b)); });
+    const R = S.team.ready || {};
+    $$('[data-rdy]').forEach(el => {
+      const b = Number(el.dataset.rdy), on = !!R[b], here = b === S.badge || S.online.includes(b);
+      el.className = 'rdy ' + (on ? 'on' : '');
+      el.textContent = on ? '✔ Pronto' : here ? '⏳ Non ancora pronto' : '💤 PC non collegato';
+    });
+    const me = !!R[S.badge], n = readyCount(S.team), btn = $('#ready');
+    if (btn) { btn.textContent = me ? '✔ Sei pronto (tocca per annullare)' : '✋ Sono pronto'; btn.classList.toggle('green', me); }
+    const rc = $('#rdycount');
+    if (rc) rc.innerHTML = `Pronti: <b>${n} su ${S.team.size}</b>${n < S.team.size ? ' · si parte quando sono pronti tutti' : ''}`;
   }
   if (sc === 'room') {
     const d = $('#door'), r = currentRoom(S.team);
@@ -485,16 +524,20 @@ function paintLive(sc) {
 // ------------------------------------------------------------------ schermate
 function benchHTML() {
   setTimeout(() => { const b = $('[data-leave]'); if (b) b.onclick = () => { const c = S.team.code; leave(); joinCode(c); }; }, 0);
+  const can = !S.team.namesDone;
+  setTimeout(() => { const f = $('#be4'); if (f) f.onclick = () => act({ a: 'size', n: 4 }); }, 0);
   return `<section class="paper center"><h2>Il Ribelle resta in panchina</h2>
-  <p>Questa squadra è da 3: il badge 😎 Ribelle non gioca. Chiedi a una guida di cambiare badge.</p>
-  <button class="btn" data-leave>Cambia badge</button></section>`;
+  <p>La squadra ha scelto di giocare <b>in 3</b>: il badge 😎 Ribelle non gioca.</p>
+  <div class="row" style="justify-content:center">${can ? '<button class="btn" id="be4">Siamo in 4: gioco anch\'io</button>' : ''}<button class="btn ghost" data-leave>Cambia badge</button></div></section>`;
 }
 
 function namesHTML() {
   const t = S.team;
   return `<section class="paper">
     <h2>Registrate la squadra</h2>
-    <p>Prima di tutto decidete insieme <b>il nome della squadra</b>. Poi su ogni badge va scritto il nome di chi lo indossa. Basta che lo faccia <b>uno di voi</b>: tutto compare in tempo reale su tutti i PC della squadra. Alla fine firmerete insieme il registro.</p>
+    <p>Decidete insieme <b>quanti siete</b> e <b>il nome della squadra</b>, poi ognuno scrive il suo nome sul suo badge: tutto compare in tempo reale su tutti i PC. Quando avete finito, <b>ognuno preme «Sono pronto»</b> sul suo PC: quando sono pronti tutti, si parte.</p>
+    ${S.mode === 'online' ? `<label class="f">Quanti siete nella squadra?</label>
+    <div class="sizepick" role="group" aria-label="Quanti siete">${[3, 4].map(n => `<button type="button" class="${t.size === n ? 'on' : ''}" data-size="${n}" aria-pressed="${t.size === n}">${n} giocatori</button>`).join('')}</div>` : ''}
     <label class="f" for="tname">Nome della squadra</label>
     <input class="in" id="tname" maxlength="30" autocomplete="off" placeholder="es. I Bit Ribelli" style="max-width:460px;font-family:var(--hand);font-size:24px">
     <div class="badges">${DATA.roles.map(r => {
@@ -502,12 +545,14 @@ function namesHTML() {
       return `<div class="bcard ${off ? 'off' : ''}" style="--c:${r.color}">
         ${r.id === S.badge ? '<span class="tag">sei tu</span>' : `<span class="tag hide" data-live-b="${r.id}">connesso</span>`}
         <div class="h"><span class="e">${r.emoji}</span>${esc(r.name)}</div>
-        ${off ? '<p class="muted">Non gioca nelle squadre da 3.</p>' : `
+        ${off ? '<p class="muted">Siete in 3: il Ribelle non gioca.</p>' : `
         <label class="f" for="nm-${r.id}-n">Nome</label><input class="in" id="nm-${r.id}-n" data-nm="${r.id}" data-k="n" maxlength="30" autocomplete="off">
-        <label class="f" for="nm-${r.id}-c">Cognome</label><input class="in" id="nm-${r.id}-c" data-nm="${r.id}" data-k="c" maxlength="30" autocomplete="off">`}
+        <label class="f" for="nm-${r.id}-c">Cognome</label><input class="in" id="nm-${r.id}-c" data-nm="${r.id}" data-k="c" maxlength="30" autocomplete="off">
+        ${S.mode === 'online' ? `<div class="rdy" data-rdy="${r.id}"></div>` : ''}`}
       </div>`;
     }).join('')}</div>
-    <button class="btn big" id="regnames">Registra i badge</button>
+    ${S.mode === 'online' ? `<div class="readybar"><button class="btn big" id="ready">✋ Sono pronto</button><span id="rdycount"></span></div>`
+      : '<button class="btn big" id="regnames">Registra i badge</button>'}
     <div class="msg no" id="nmsg"></div>
   </section>`;
 }
@@ -762,9 +807,30 @@ function bindNames() {
     S.team.name = tn.value; S.draftName = tn.value;
     clearTimeout(t); t = setTimeout(() => act({ a: 'names', names: { ...S.drafts }, teamName: S.draftName }), 350);
   };
+  $$('[data-size]').forEach(b => b.onclick = () => {
+    const n = Number(b.dataset.size);
+    if (n === S.team.size) return;
+    if (n === 3 && S.badge === 4) { if (!confirm('Tu hai il badge Ribelle: se la squadra gioca in 3 resti in panchina. Continuare?')) return; }
+    act({ a: 'size', n });
+  });
+  const rb = $('#ready');
+  if (rb) rb.onclick = () => {
+    const on = !(S.team.ready || {})[S.badge];
+    if (on) {
+      const tname = (S.draftName ?? (S.team.nameSet ? S.team.name : '')).trim();
+      if (tname.length < 2) { $('#nmsg').textContent = 'Prima scrivete il nome della squadra.'; tn.focus(); sfx.err(); return; }
+      if (!(S.team.names[S.badge].n || '').trim()) { $('#nmsg').textContent = 'Scrivi il tuo nome sul tuo badge.'; $(`#nm-${S.badge}-n`)?.focus(); sfx.err(); return; }
+    }
+    $('#nmsg').textContent = '';
+    // prima partono i nomi ancora in sospeso, poi il «pronto»
+    clearTimeout(t);
+    if (Object.keys(S.drafts).length || S.draftName != null) act({ a: 'names', names: { ...S.drafts }, ...(S.draftName != null ? { teamName: S.draftName } : {}) });
+    act({ a: 'ready', on });
+    if (on) sfx.ok();
+  };
   // Registra: controlla lo stato condiviso (nomi dei compagni compresi) e manda solo
   // quello che è stato scritto su questo PC, così non copre chi sta ancora scrivendo
-  $('#regnames').onclick = () => {
+  if ($('#regnames')) $('#regnames').onclick = () => {
     const tname = (S.draftName ?? (S.team.nameSet ? S.team.name : '')).trim();
     if (tname.length < 2) { $('#nmsg').textContent = 'Scrivete il nome della squadra.'; tn.focus(); return; }
     for (let b = 1; b <= S.team.size; b++) {

@@ -80,6 +80,9 @@ const S = {
   resume: () => { [392, 587, 784].forEach((f, i) => tone(f, 0.2, { type: 'sine', vol: 0.14, at: i * 0.12 })); },
   warn: () => { for (let i = 0; i < 3; i++) tone(988, 0.12, { type: 'square', vol: 0.07, at: i * 0.22 }); },
   timeup: () => { for (let i = 0; i < 6; i++) { tone(880, 0.16, { type: 'square', vol: 0.09, at: i * 0.3 }); tone(660, 0.14, { type: 'square', vol: 0.09, at: i * 0.3 + 0.15 }); } },
+  // conto alla rovescia prima di partire
+  count: () => tone(660, 0.18, { type: 'square', vol: 0.08 }),
+  go: () => { tone(1320, 0.5, { type: 'square', vol: 0.09 }); tone(660, 0.5, { type: 'triangle', vol: 0.1 }); },
   // classifica: sorpasso / porta aperta da una squadra
   up2: () => { tone(784, 0.07, { type: 'triangle', vol: 0.08 }); tone(1047, 0.1, { type: 'triangle', vol: 0.08, at: 0.06 }); },
 };

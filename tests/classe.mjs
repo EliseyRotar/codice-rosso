@@ -45,10 +45,11 @@ await board.goto(BASE + '/classifica.html');
 const teams = [];
 for (let i = 0; i < TEAMS; i++) {
   const size = i === TEAMS - 1 ? 3 : 4;
-  const r = await admin({ op: 'create', route: 'ABC'[i % 3], size });
+  // le guide creano tutte le squadre da 4: quanti sono lo scelgono i ragazzi
+  const r = await admin({ op: 'create', route: 'ABC'[i % 3] });
   teams.push({ i, code: r.code, route: 'ABC'[i % 3], size, name: ['I Bit Ribelli', 'Gli Hacker Buoni', 'Team Pixel', 'Le Chiavi di Cesare', 'Binario Morto', 'Ctrl Alt Canc'][i % 6], wrong: 0, sol: expand('ABC'[i % 3]) });
 }
-ok(teams.every(t => t.code), `${TEAMS} squadre create dalle guide (senza nome)`);
+ok(teams.every(t => t.code), `${TEAMS} squadre create dalle guide (senza nome, da 4)`);
 await adm.waitForFunction(n => document.querySelectorAll('.tcard').length === n, TEAMS);
 
 const NAMES = ['Giulia', 'Marco', 'Sara', 'Luca', 'Anna', 'Paolo', 'Elena', 'Davide', 'Chiara', 'Matteo', 'Sofia', 'Andrea', 'Marta', 'Ivan', 'Nora', 'Leo', 'Ada', 'Ugo', 'Eva', 'Teo', 'Lia', 'Bea'];
@@ -112,24 +113,25 @@ async function play(k) {
   await k.p.waitForSelector(`[data-b="${b}"]`);
   await sleep(rnd(0, 600));
   await k.p.click(`[data-b="${b}"]`);
-  await k.p.waitForSelector('#regnames, #enter, #gatein', { timeout: 30000 });
+  await k.p.waitForSelector('#ready, #enter, #gatein', { timeout: 30000 });
 
   // registrazione: ognuno scrive il SUO nome sul suo PC, nello stesso momento
-  if (await k.p.$('#regnames')) {
+  if (await k.p.$('#ready')) {
+    // in questa squadra sono solo in 3: lo sceglie il primo
+    if (t.size === 3 && b === 1) await k.p.click('[data-size="3"]');
     await k.p.type(`#nm-${b}-n`, k.name, { delay: rnd(20, 70) });
     await k.p.type(`#nm-${b}-c`, k.surname, { delay: rnd(20, 70) });
     if (b === 1) await k.p.type('#tname', t.name, { delay: 40 });
-    if (b === 2) {
-      // il secondo preme «Registra» quando ha visto tutti i nomi arrivare
-      await k.p.waitForFunction(([size, name]) => {
-        for (let i = 1; i <= size; i++) if (!document.getElementById(`nm-${i}-n`)?.value) return false;
-        return document.getElementById('tname')?.value === name;
-      }, [t.size, t.name], { timeout: 30000 });
-      await sleep(400);
-      await k.p.click('#regnames');
-    }
+    // ognuno preme «Sono pronto» quando vede il nome della squadra scritto
+    await k.p.waitForFunction(name => document.getElementById('tname')?.value === name, t.name, { timeout: 30000 });
+    await sleep(rnd(100, 1500));
+    await k.p.click('#ready');
+    // conto alla rovescia (un PC molto in ritardo può arrivare quando è già finito: va dritto alla storia)
+    await k.p.waitForSelector('.countfx, #enter', { timeout: 30000 });
+    k.countdown = !!(await k.p.$('.countfx'));
   }
   await k.p.waitForSelector('#enter, #gatein', { timeout: 30000 });
+  await k.p.waitForSelector('.countfx', { state: 'detached', timeout: 10000 });
   if (await k.p.$('#enter')) {
     const intro = await k.p.textContent('main');
     if (!intro.includes(k.name)) k.introBad = true;
@@ -244,17 +246,19 @@ const runs = kids.map(k => play(k).catch(async e => {
   try { await k.p.screenshot({ path: `${OUT}c-err-${k.t.code}-${k.b}.png` }); console.log('      schermo:', (await k.p.textContent('main')).replace(/\s+/g, ' ').slice(0, 160)); } catch {}
 }));
 // un ragazzo in più entra nella squadra da 3 e prende il Ribelle: panchina, poi cambia badge
-const bench = (async () => {
+const bench = async () => {
   const t = teams[TEAMS - 1];
   const p = await pc('panchina');
   await p.goto(`${BASE}/?t=${t.code}&b=4`);
   await p.waitForSelector('[data-b="4"]', { timeout: 30000 }).catch(() => {});
   const off = await p.$eval('[data-b="4"]', e => e.disabled).catch(() => null);
-  ok(off === true, 'squadra da 3: il badge Ribelle non si può scegliere');
+  ok(off === true, 'squadra partita in 3: il badge Ribelle non si può più scegliere');
   await p.close();
-})();
+};
 await regia();
-await Promise.all([...runs, bench]);
+await Promise.all(runs);
+await bench();
+ok(teams.every(t => kids.some(k => k.t === t && k.countdown)), 'ogni squadra parte solo quando sono pronti tutti, con il conto alla rovescia');
 const secs = Math.round((Date.now() - t0) / 1000);
 ok(kids.every(k => k.done), `tutti i ${kids.length} ragazzi al finale (${secs} s)` + kids.filter(k => !k.done).map(k => ` ${k.t.code}/${k.b}: ${k.err}`).join(''));
 

@@ -87,13 +87,14 @@ class Bot {
       const t = this.team;
       if (this.badge > t.size) { this.done = true; break; }
       if (!t.namesDone) {
+        // quanti sono: la squadra sceglie (il primo badge) la dimensione giusta
+        if (this.badge === 1 && t.size !== this.size) { await this.act({ a: 'size', n: this.size }); continue; }
+        if (this.badge > t.size) continue;
         const nm = { [this.badge]: { n: 'Bot' + this.badge, c: this.code } };
-        if (this.badge === 1 && Math.random() < 0.3) await this.act({ a: 'names', names: nm, teamName: 'Robot ' + this.code });
-        else await this.act({ a: 'names', names: nm });
-        if (this.badge === 1 && Math.random() < 0.15) {
-          const all = {}; for (let b = 1; b <= t.size; b++) all[b] = { n: 'Bot' + b, c: this.code };
-          await this.act({ a: 'names', names: all, teamName: 'Robot ' + this.code, done: true });
-        }
+        if (this.badge === 1 && !t.nameSet) { await this.act({ a: 'names', names: nm, teamName: 'Robot ' + this.code }); continue; }
+        if (!t.names[this.badge].n) { await this.act({ a: 'names', names: nm }); continue; }
+        // a volte si preme «pronto» e poi lo si toglie
+        if (Math.random() < 0.3) await this.act({ a: 'ready', on: !(t.ready && t.ready[this.badge]) });
         continue;
       }
       const r = currentRoom(t);
@@ -127,7 +128,7 @@ async function main() {
   const codes = [];
   for (let i = 0; i < TEAMS; i++) {
     const size = i % 5 === 4 ? 3 : 4;
-    const r = await admin({ op: 'create', route: 'ABC'[i % 3], size, ...(i % 4 === 0 ? { name: 'Nome guida ' + i } : {}) });
+    const r = await admin({ op: 'create', route: 'ABC'[i % 3], ...(i % 4 === 0 ? { name: 'Nome guida ' + i } : {}) });
     codes.push({ code: r.code, size });
   }
   ok(codes.every(c => c.code), `${TEAMS} squadre create`);
@@ -195,6 +196,8 @@ async function main() {
   const sc = Object.values(T).map(t => score(t));
   ok(sc.every(s => s.errors >= 0 && s.ms > 0), 'punteggio coerente');
   ok(T[codes[2].code].helps >= 1, 'aiuto della guida contato nel punteggio');
+  ok(Object.values(T).every((t, i) => t.size === codes.find(c => c.code === t.code).size), 'ogni squadra gioca con il numero di ragazzi scelto (3 o 4)');
+  ok(Object.values(T).every(t => t.startAt && t.namesDoneAt && t.startAt > t.namesDoneAt), 'ogni squadra è partita con «tutti pronti» e conto alla rovescia');
   ok(stats.msgs >= bots.length, `messaggi delle guide arrivati (${stats.msgs})`);
   ok(serverErrors === 0, 'nessun errore nel server');
   const lat = stats.lat.sort((a, b) => a - b);
