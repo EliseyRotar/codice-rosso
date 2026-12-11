@@ -33,7 +33,7 @@ function paint() {
     el.querySelector('.pb i').style.width = t.progress + '%';
     el.querySelector('.pb b').textContent = t.progress + '%';
     el.querySelector('.pts').innerHTML = `${t.points}<small>punti · ❌ ${t.errors} · 🆘 ${t.helps}</small>`;
-    el.querySelector('.tm').dataset.t = JSON.stringify([t.started, t.finished]);
+    el.querySelector('.tm').dataset.t = JSON.stringify([t.started, t.finished, t.ms, now]);
   });
   $$('.rk', box).forEach(el => { if (!seen.has(el.dataset.code)) el.remove(); });
   $$('.rk', box).forEach(el => {
@@ -44,16 +44,25 @@ function paint() {
   times(now);
 }
 
+function setEvent(ev) {
+  if (event && event.paused != null && !!event.paused !== !!ev.paused) (ev.paused ? sfx.pause : sfx.resume)();
+  if (ev.timerEnd !== lastEnd) { warned = {}; lastEnd = ev.timerEnd; }
+  event = ev;
+}
 function times(now = Date.now() + skew) {
   $$('.rk .tm').forEach(el => {
-    const [s, f] = JSON.parse(el.dataset.t || '[null,null]');
-    el.textContent = f ? '🏁 ' + fmtTime(f - s) : s ? fmtTime(now - s) : '—';
+    const [s, f, ms, at] = JSON.parse(el.dataset.t || '[null,null,0,0]');
+    el.textContent = f ? '🏁 ' + fmtTime(ms) : s ? (event.paused ? '⏸ ' : '') + fmtTime(ms + (event.paused ? 0 : now - at)) : '—';
   });
   const c = $('#clock'), left = timerLeft(event, now);
   c.classList.toggle('hide', left == null);
   if (left != null) {
     c.textContent = (event.paused ? '⏸ ' : '⏱ ') + (left > 0 ? fmtClock(left) : 'tempo scaduto!');
     c.classList.toggle('low', left < 5 * 60000 && !event.paused);
+    if (!event.paused) {
+      if (left <= 0 && left > -60000 && !warned.end) { warned.end = warned.m5 = true; sfx.timeup(); }
+      else if (left > 0 && left <= 5 * 60000 && !warned.m5) { warned.m5 = true; sfx.warn(); }
+    }
   }
 }
 
@@ -69,9 +78,15 @@ function celebrate() {
   setTimeout(() => { o.remove(); celebrate(); }, 6000);
 }
 
+const rooms = {};
+let warned = {}, lastEnd = null;
 function onBoard(m) {
   board = m.board; skew = m.now - Date.now();
-  if (m.event) event = m.event;
+  if (m.event) setEvent(m.event);
+  // una squadra passa all'aula successiva: piccolo suono (la festa del finale è a parte)
+  let moved = false;
+  for (const t of board) { if (!first && rooms[t.code] != null && t.room > rooms[t.code] && t.room < 4) moved = true; rooms[t.code] = t.room; }
+  if (moved) sfx.up2();
   for (const t of board) if (t.finished && !finished.has(t.code)) { finished.add(t.code); if (!first) queue.push(t); }
   first = false;
   paint(); celebrate();
@@ -84,7 +99,7 @@ function onBoard(m) {
   if (!h.sync) { connPill('local'); $('#rank').innerHTML = '<div class="paper"><p>La classifica live ha bisogno del server di sincronizzazione, che non risponde.</p></div>'; return; }
   new Live('/api/ws?board=1', m => {
     if (m.type === 'board') onBoard(m);
-    else if (m.type === 'event') { event = m.event; skew = m.now - Date.now(); pauseFx(!!event.paused, 'Gioco in pausa'); times(); }
+    else if (m.type === 'event') { setEvent(m.event); skew = m.now - Date.now(); pauseFx(!!event.paused, 'Gioco in pausa'); times(); }
     else if (m.type === 'msg') { sfx.msg(); $('#bnr').innerHTML = `<div class="bnr">📣 ${esc(m.text)}</div>`; clearTimeout(window.bnrT); window.bnrT = setTimeout(() => { $('#bnr').innerHTML = ''; }, 20000); }
   }, st => connPill(st === 'on' ? 'on' : 'off'));
   setInterval(() => times(), 1000);

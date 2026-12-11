@@ -76,11 +76,18 @@ function checkDoor(t, r, now) {
 
 // Punteggio: prove risolte, bonus per chi finisce (più veloce = più punti),
 // meno punti per errori e aiuti delle guide.
-export function score(t, now = Date.now()) {
+// Il tempo in pausa (regia) non conta: t.pausedMs + l'eventuale pausa in corso (ev).
+export function pauseOverlap(t, from, to) {
+  if (!t.started) return 0;
+  return Math.max(0, Math.min(to, t.finished || to) - Math.max(from, t.started));
+}
+export function score(t, now = Date.now(), ev = null) {
   let errors = 0;
   for (let b = 1; b <= t.size; b++) errors += t.players[b].errTot || 0;
   const helps = t.helps || 0;
-  const ms = t.started ? (t.finished || now) - t.started : 0;
+  let ms = t.started ? (t.finished || now) - t.started - (t.pausedMs || 0) : 0;
+  if (ev && ev.paused && ev.pausedAt) ms -= pauseOverlap(t, ev.pausedAt, now);
+  ms = Math.max(0, ms);
   let points = progress(t) * 10;
   if (t.finished) points += 500 + Math.max(0, 75 - Math.floor(ms / 60000)) * 10;
   points -= errors * 10 + helps * 100;
@@ -97,13 +104,15 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
   const okBadge = b >= 1 && b <= 4;
   switch (a) {
     case 'names': {
-      if (t.namesDone && !admin && !act.force) return false;
+      // dopo «Registra» per 15 s arrivano ancora le lettere di chi stava finendo di scrivere
+      const late = t.namesDone && !admin && !act.force;
+      if (late && !(now - (t.namesDoneAt || 0) < 15000)) return false;
       if (typeof act.teamName === 'string' && act.teamName.trim()) { t.name = clean(act.teamName); t.nameSet = true; }
       for (const k of ['1', '2', '3', '4']) {
         const x = act.names && act.names[k];
         if (x) t.names[k] = { n: clean(x.n), c: clean(x.c) };
       }
-      if (act.done && !t.namesDone) { t.namesDone = true; log(t, 'Badge registrati', now); }
+      if (act.done && !t.namesDone) { t.namesDone = true; t.namesDoneAt = now; log(t, 'Badge registrati', now); }
       break;
     }
     case 'gate': {

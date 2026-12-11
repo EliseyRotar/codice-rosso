@@ -107,6 +107,9 @@ PIN guide: `OD2026` (anche parola d'ordine di emergenza ai cancelli).
 - **partita completa**: guida + 3 giocatori, nomi sincronizzati, cancelli, porte automatiche, robot (anche contro il muro e con il ripeti), finale, classifica;
 - **sync e regia**: pallino di connessione, doppio badge, presenza, messaggio, timer, pausa, server spento e riacceso con la risposta in coda, porta animata, festa in classifica, attestato, presentatore che guida il proiettore.
 
+- **25 squadre di robot** (`tests/stress.mjs`): 100 PC sul server di sync con errori, Wi-Fi che cade, risposte via HTTP, badge doppi, comandi delle guide, pausa, timer e (con `RESTART=1`) il server riavviato a metà partita; alla fine ogni PC deve vedere lo stesso stato del server.
+- **una classe intera nel browser** (`tests/classe.mjs`, `TEAMS=6` per 23 ragazzi): ognuno sul suo PC scrive il proprio nome nello stesso momento, sbaglia risposte, si blocca per troppi errori, perde il Wi-Fi, ricarica la pagina, chiude la scheda e usa «Riprendi»; le guide mettono pausa, timer e messaggi. Controlla nomi, errori contati, punteggi e classifica.
+
 Gli stessi test girano su GitHub Actions a ogni push (gli screenshot restano negli artifact).
 
 ## Architettura

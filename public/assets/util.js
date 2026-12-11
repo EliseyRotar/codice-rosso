@@ -60,15 +60,31 @@ export class Live {
     let ws;
     try { ws = new WebSocket(proto + '//' + location.host + this.url); } catch { return this.retry(); }
     this.ws = ws;
-    ws.onopen = () => { this.wait = 800; this.onStatus('on'); clearInterval(this.ping); this.ping = setInterval(() => { try { ws.send('ping'); } catch {} }, 25000); };
+    // un tentativo che resta appeso (proxy o rete morta) si abbandona dopo 8 s
+    clearTimeout(this.ct);
+    this.ct = setTimeout(() => { if (ws.readyState === 0) this.drop(ws); }, 8000);
+    ws.onopen = () => {
+      clearTimeout(this.ct); this.wait = 800; this.seen = Date.now(); this.onStatus('on'); clearInterval(this.ping);
+      // ping ogni 20 s; se per 50 s non arriva niente la connessione è morta anche se il browser non se ne accorge
+      this.ping = setInterval(() => { if (Date.now() - this.seen > 50000) return this.drop(ws); try { ws.send('ping'); } catch {} }, 20000);
+    };
     ws.onmessage = e => {
+      this.seen = Date.now();
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.type === 'res' && this.pending.has(m.rid)) { this.pending.get(m.rid)(m); this.pending.delete(m.rid); return; }
       this.onMsg(m);
     };
-    ws.onclose = () => { clearInterval(this.ping); this.onStatus('off'); this.retry(); };
+    ws.onclose = () => { if (this.ws !== ws) return; clearInterval(this.ping); clearTimeout(this.ct); this.onStatus('off'); this.retry(); };
     ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+  // chiude un socket senza aspettare il browser e riprova
+  drop(ws) {
+    if (this.ws !== ws) return;
+    ws.onclose = ws.onerror = ws.onmessage = ws.onopen = null;
+    try { ws.close(); } catch {}
+    this.ws = null; clearInterval(this.ping); clearTimeout(this.ct);
+    this.onStatus('off'); this.retry();
   }
   retry() { if (this.closed) return; clearTimeout(this.t); this.t = setTimeout(() => this.open(), this.wait); this.wait = Math.min(this.wait * 1.6, 6000); }
   get ready() { return this.ws && this.ws.readyState === 1; }
@@ -76,9 +92,11 @@ export class Live {
     if (!this.ready) return Promise.resolve(null);
     const rid = ++this.rid;
     this.ws.send(JSON.stringify({ ...obj, rid }));
-    return new Promise(res => { this.pending.set(rid, res); setTimeout(() => { if (this.pending.has(rid)) { this.pending.delete(rid); res(null); } }, 8000); });
+    const ws = this.ws;
+    // nessuna conferma in 8 s: la connessione è mezza morta (Wi-Fi che cambia antenna): la rifaccio
+    return new Promise(res => { this.pending.set(rid, res); setTimeout(() => { if (this.pending.has(rid)) { this.pending.delete(rid); res(null); this.drop(ws); } }, 8000); });
   }
-  close() { this.closed = true; clearInterval(this.ping); clearTimeout(this.t); try { this.ws.close(); } catch {} }
+  close() { this.closed = true; clearInterval(this.ping); clearTimeout(this.t); clearTimeout(this.ct); try { this.ws.close(); } catch {} }
 }
 
 export async function api(path, { method = 'GET', body, pin } = {}) {
@@ -116,10 +134,15 @@ export function connPill(state, pending = 0) {
   el.innerHTML = `<span class="dot ${state === 'on' ? 'on' : state === 'local' ? 'local' : 'off'}"></span>${L[state] || state}${pending ? ` · ${pending} in attesa` : ''}`;
   let b = document.getElementById('connbanner');
   if (state === 'off') {
+    // le brevi riconnessioni (qualche secondo) non mostrano la striscia rossa
+    if (!b && !offSince) { offSince = Date.now(); clearTimeout(offT); offT = setTimeout(() => connPill(lastState, lastPending), 3200); }
+    lastState = state; lastPending = pending;
+    if (!b && Date.now() - offSince < 3000) return;
     if (!b) { b = document.createElement('div'); b.id = 'connbanner'; b.className = 'connbanner'; document.body.appendChild(b); }
     b.innerHTML = `⚠️ <b>Connessione persa.</b> Riconnessione in corso… ${pending ? `Le tue <b>${pending}</b> risposte sono salvate su questo PC e partono appena torna la rete.` : 'Puoi continuare a giocare: quello che fai viene salvato e inviato appena torna la rete.'}`;
-  } else if (b) b.remove();
+  } else { offSince = 0; lastState = state; clearTimeout(offT); if (b) b.remove(); }
 }
+let offSince = 0, offT, lastState = 'on', lastPending = 0;
 
 // Timer globale della regia: millisecondi rimasti (null se non c'è)
 export function timerLeft(ev, serverNow) {
@@ -144,14 +167,25 @@ export function doorFx(title, sub = '') {
 }
 
 // Messaggio delle guide (resta finché non si chiude)
+// Non ruba la tastiera: chi stava scrivendo continua a scrivere senza perdere lettere
+// (e lo spazio non chiude il messaggio senza leggerlo). Invio o Esc lo chiudono.
 export function msgFx(text, who = 'Messaggio dalle guide') {
-  document.querySelector('.msgfx')?.remove();
+  document.querySelector('.msgfx:not(.dupfx)')?.close?.();
+  const prev = document.activeElement;
+  const typing = prev && prev.matches && prev.matches('input, textarea, select');
   const o = document.createElement('div');
   o.className = 'msgfx';
   o.innerHTML = `<div class="card" role="alertdialog" aria-label="${esc(who)}"><div class="lbl">📣 ${esc(who)}</div><div class="text">${esc(text)}</div><button class="btn">Ok, ricevuto</button></div>`;
   document.body.appendChild(o);
-  o.querySelector('button').onclick = () => o.remove();
-  setTimeout(() => o.querySelector('button')?.focus(), 50);
+  const keys = e => {
+    if (!o.isConnected) return;
+    // le altre lettere vanno dove si stava scrivendo: niente si perde
+    if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); o.close(); }
+  };
+  o.close = () => { removeEventListener('keydown', keys, true); o.remove(); if (typing && prev.isConnected) prev.focus(); };
+  addEventListener('keydown', keys, true);
+  o.querySelector('button').onclick = () => o.close();
+  if (!typing) setTimeout(() => o.querySelector('button')?.focus(), 50);
 }
 
 // Pausa per tutti

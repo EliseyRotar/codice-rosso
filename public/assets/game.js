@@ -78,7 +78,7 @@ function landing(err = '') {
           <p>Scrivi il codice della tua squadra: te lo danno gli studenti-guida.</p>
           <form id="join" class="codebox" autocomplete="off">
             <div class="grow"><label class="f" for="code">Codice squadra</label>
-            <input id="code" class="in mono" maxlength="4" placeholder="ABCD" required autocapitalize="characters" spellcheck="false"></div>
+            <input id="code" class="in mono" maxlength="12" placeholder="ABCD" required autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text"></div>
             <button class="btn big">Entra</button>
           </form>
           <div class="msg no" id="jmsg">${esc(err)}</div>
@@ -102,6 +102,9 @@ function landing(err = '') {
   </div>`;
   const f = $('#join');
   if (f) f.onsubmit = e => { e.preventDefault(); joinCode($('#code').value); };
+  // il codice si scrive come viene: spazi, trattini e minuscole vanno bene
+  const ci = $('#code');
+  if (ci) ci.oninput = () => { const v = norm(ci.value).slice(0, 4); if (ci.value !== v) ci.value = v; };
   bindLocalForm();
   resumeBox();
 }
@@ -181,14 +184,29 @@ function saveUi() { store.set(`cr.ui.${S.team.code}.${S.badge}`, ui); }
 function startOnline(team, badge, online = []) {
   S.mode = 'online'; S.team = team; S.badge = badge; S.online = online || [];
   S.queue = store.get(qKey(), []) || [];
+  S.drafts = {}; S.draftName = null; S.wasOn = false;
   loadUi();
   if (S.live) S.live.close();
-  S.live = new Live(`/api/ws?team=${encodeURIComponent(team.code)}&badge=${badge}&cid=${clientId()}`, onMsg, st => {
+  const live = S.live = new Live(`/api/ws?team=${encodeURIComponent(team.code)}&badge=${badge}&cid=${clientId()}`, onMsg, st => {
+    if (S.live !== live) return;
+    const prev = S.status;
     S.status = st;
-    if (st === 'on') { S.doing = ''; flush(); presence(); }
+    if (st === 'on') { S.doing = ''; if (S.wasOn && prev !== 'on') sfx.up(); S.wasOn = true; flush(); presence(); }
+    else if (prev === 'on') { sfx.down(); checkGone(); }
+    else if (st === 'off') checkGone();
     paintTop();
   });
   render(true);
+}
+
+// il socket non si riapre: forse la squadra è stata eliminata mentre questo PC era offline
+let goneT = 0;
+async function checkGone() {
+  if (goneT > Date.now()) return;
+  goneT = Date.now() + 5000;
+  const code = S.team && S.team.code;
+  const r = await api('/team?code=' + encodeURIComponent(code));
+  if (r.status === 404 && S.team && S.team.code === code && S.mode === 'online') { toast('La squadra è stata chiusa dalle guide.', 5000); leave(); }
 }
 
 function startLocal(sess) {
@@ -205,16 +223,21 @@ function onMsg(m) {
     // le azioni ancora in coda (inviate offline) restano applicate in locale
     for (const a of S.queue) apply(S.team, a, { now: Date.now() });
     // nomi scritti qui e non ancora confermati dal server: restano quelli locali
+    const closed = S.team.namesDone && Date.now() + S.skew - (S.team.namesDoneAt || 0) > 15000;
     for (const [b, d] of Object.entries(S.drafts)) {
       const sv = S.team.names[b] || {};
-      if (S.team.namesDone || (sv.n === d.n && sv.c === d.c)) delete S.drafts[b]; else S.team.names[b] = { ...d };
+      if (closed || (sv.n === d.n.trim() && sv.c === d.c.trim())) delete S.drafts[b]; else S.team.names[b] = { ...d };
     }
-    if (S.draftName != null) { if (S.team.namesDone || S.team.name === S.draftName.trim()) S.draftName = null; else { S.team.name = S.draftName; S.team.nameSet = true; } }
+    if (S.draftName != null) { if (closed || S.team.name === S.draftName.trim()) S.draftName = null; else { S.team.name = S.draftName; S.team.nameSet = true; } }
     notifyChanges(before, S.team);
     render();
   } else if (m.type === 'event') {
+    const was = S.event;
     S.event = m.event; S.skew = m.now - Date.now();
+    if (was && !!was.paused !== !!m.event.paused) (m.event.paused ? sfx.pause : sfx.resume)();
+    if (m.event.paused) document.activeElement?.blur?.();
     pauseFx(!!m.event.paused);
+    S.warned = S.event.timerEnd === (was && was.timerEnd) ? S.warned : {};
     paintClock();
   } else if (m.type === 'msg') {
     sfx.msg(); msgFx(m.text, m.to ? 'Messaggio dalle guide per la tua squadra' : 'Messaggio dalle guide');
@@ -238,6 +261,17 @@ function notifyChanges(a, b) {
     setTimeout(() => confetti(60), 900);
   }
   for (let r = 0; r < 4; r++) if (!a.gate[r] && b.gate[r] && currentRoom(b) === r && !opened.length) { sfx.ok(); toast(`🔓 ${ROOM_NAMES[r]} aperto!`); }
+  if (!a.namesDone && b.namesDone) { sfx.enter(); toast('✔ Badge registrati: si parte!'); }
+  // un compagno ha appena ottenuto il suo sigillo
+  const r = currentRoom(b), id = ROOM_IDS[r];
+  if (!opened.length && r < 4 && a.door[r] === b.door[r]) {
+    for (let k = 1; k <= b.size; k++) {
+      if (k === S.badge || a.players[k].seal[id] || !b.players[k].seal[id]) continue;
+      const ro = DATA.roles[k - 1], nm = b.names[k] || {};
+      const left = Array.from({ length: b.size }, (_, i) => i + 1).filter(x => !b.players[x].seal[id]).length;
+      sfx.seal(); toast(`${ro.emoji} ${nm.n || ro.name} ha ${r === 3 ? 'la sua parola' : 'il sigillo'}!${left ? ` Ne mancano ${left}.` : ''}`);
+    }
+  }
 }
 
 function dupWarning(badge) {
@@ -295,6 +329,12 @@ async function flush() {
   if (S.queue.length) setTimeout(flush, 3000);
 }
 
+// scheda chiusa con risposte non ancora confermate: partono comunque (gli errori no, per non contarli due volte)
+addEventListener('pagehide', () => {
+  if (S.mode !== 'online' || !S.team || !S.queue.length || !navigator.sendBeacon) return;
+  for (const x of S.queue) if (x.a !== 'err') navigator.sendBeacon('/api/op', JSON.stringify({ team: S.team.code, badge: S.badge, act: x }));
+});
+
 // ---- presenza: cosa sta facendo questo badge (lo vedono le guide)
 function presence() {
   if (S.mode !== 'online' || !S.live || !S.live.ready || !S.team) return;
@@ -315,6 +355,8 @@ function presence() {
   S.doing = d;
   try { S.live.ws.send(JSON.stringify({ presence: d })); } catch {}
 }
+// in pausa niente tastiera né invii (lo schermo è già coperto)
+for (const ev of ['keydown', 'submit']) addEventListener(ev, e => { if (document.querySelector('.pausefx')) { e.preventDefault(); e.stopPropagation(); } }, true);
 addEventListener('input', () => { const was = S.typing > Date.now(); S.typing = Date.now() + 4000; if (!was) presence(); clearTimeout(S.typT); S.typT = setTimeout(presence, 4100); });
 
 // ------------------------------------------------------------------ render
@@ -329,7 +371,8 @@ function screen() {
   if (!t.namesDone) return 'names';
   const r = currentRoom(t);
   if (r >= 4) return 'final';
-  if (!ui.intro && r === 0 && !t.gate[0]) return 'intro';
+  // la storia resta finché non si preme «Entra a scuola», anche se un compagno ha già aperto il cancello
+  if (!ui.intro && r === 0) return 'intro';
   return t.gate[r] ? 'room' : 'gate';
 }
 
@@ -352,7 +395,9 @@ function render(force = false) {
   else main.innerHTML = finalHTML();
   bind(sc, r);
   paintLive(sc);
-  if (force || sc !== 'room') window.scrollTo({ top: 0 });
+  // nuova schermata o nuova aula: si riparte dall'alto (dentro la stessa aula si resta dove si era)
+  if (force || sc !== 'room' || S.lastRoom !== r) window.scrollTo({ top: 0 });
+  S.lastRoom = r;
   presence();
 }
 
@@ -399,6 +444,13 @@ function paintClock() {
   el.classList.toggle('low', left < 5 * 60000 && !S.event.paused);
   el.classList.toggle('paused', !!S.event.paused);
   el.textContent = (S.event.paused ? '⏸ ' : '⏱ ') + (left > 0 ? fmtClock(left) : 'tempo scaduto!');
+  // avvisi: 5 minuti, 1 minuto, tempo scaduto (una volta sola per timer)
+  const w = S.warned ||= {};
+  if (S.event.paused || screen() === 'final') return;
+  if (left <= 0) { if (!w.end && left > -60000) { w.end = w.m5 = w.m1 = true; sfx.timeup(); msgFx('Il tempo è scaduto! Finite la prova che state facendo e ascoltate le guide.', '⏱ Tempo scaduto'); } }
+  else if (left <= 60000) { if (!w.m1) { w.m1 = w.m5 = true; sfx.warn(); toast('⏱ Manca 1 minuto!', 4000); } }
+  else if (left <= 5 * 60000) { if (!w.m5) { w.m5 = true; sfx.warn(); toast('⏱ Mancano 5 minuti!', 4000); } }
+  else w.m5 = w.m1 = w.end = false;
 }
 setInterval(paintClock, 1000);
 
@@ -432,6 +484,7 @@ function paintLive(sc) {
 
 // ------------------------------------------------------------------ schermate
 function benchHTML() {
+  setTimeout(() => { const b = $('[data-leave]'); if (b) b.onclick = () => { const c = S.team.code; leave(); joinCode(c); }; }, 0);
   return `<section class="paper center"><h2>Il Ribelle resta in panchina</h2>
   <p>Questa squadra è da 3: il badge 😎 Ribelle non gioca. Chiedi a una guida di cambiare badge.</p>
   <button class="btn" data-leave>Cambia badge</button></section>`;
@@ -575,7 +628,7 @@ function doorInner(r) {
 }
 
 function attestatoURL() {
-  const t = S.team, sc = score(t);
+  const t = S.team, sc = score(t, Date.now() + S.skew, S.event);
   const d = { s: t.name, n: [], ms: sc.ms, p: sc.points, e: sc.errors, h: sc.helps, d: t.finished || Date.now() };
   for (let b = 1; b <= t.size; b++) d.n.push(`${t.names[b].n} ${t.names[b].c}`.trim() || DATA.roles[b - 1].name);
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -594,7 +647,7 @@ async function paintCert() {
 function finalHTML() {
   setTimeout(() => confetti(160), 200);
   setTimeout(paintCert, 50);
-  const sc = score(S.team);
+  const sc = score(S.team, Date.now() + S.skew, S.event);
   return `<section class="paper final">
     <div><div class="ok opened">✔ Registro ripristinato</div></div>
     <h2 style="margin-top:18px">🔎 Chi ha spento il registro?</h2>
@@ -691,7 +744,7 @@ function clickGameHTML(field) {
 function bind(sc, r) {
   $$('[data-leave]').forEach(b => b.onclick = leave);
   if (sc === 'names') bindNames();
-  if (sc === 'intro') $('#enter').onclick = () => { ui.intro = true; saveUi(); render(true); };
+  if (sc === 'intro') $('#enter').onclick = () => { ui.intro = true; saveUi(); sfx.whoosh(); render(true); };
   if (sc === 'gate') bindGate(r);
   if (sc === 'room') bindRoom(r);
 }
@@ -709,16 +762,16 @@ function bindNames() {
     S.team.name = tn.value; S.draftName = tn.value;
     clearTimeout(t); t = setTimeout(() => act({ a: 'names', names: { ...S.drafts }, teamName: S.draftName }), 350);
   };
+  // Registra: controlla lo stato condiviso (nomi dei compagni compresi) e manda solo
+  // quello che è stato scritto su questo PC, così non copre chi sta ancora scrivendo
   $('#regnames').onclick = () => {
-    const tname = tn.value.trim();
+    const tname = (S.draftName ?? (S.team.nameSet ? S.team.name : '')).trim();
     if (tname.length < 2) { $('#nmsg').textContent = 'Scrivete il nome della squadra.'; tn.focus(); return; }
-    const names = {};
     for (let b = 1; b <= S.team.size; b++) {
-      const n = $(`#nm-${b}-n`).value.trim(), c = $(`#nm-${b}-c`).value.trim();
-      if (!n) { $('#nmsg').textContent = `Manca il nome sul badge ${DATA.roles[b - 1].name}.`; $(`#nm-${b}-n`).focus(); return; }
-      names[b] = { n, c };
+      if (!(S.team.names[b].n || '').trim()) { $('#nmsg').textContent = `Manca il nome sul badge ${DATA.roles[b - 1].name}.`; $(`#nm-${b}-n`).focus(); return; }
     }
-    act({ a: 'names', names, teamName: tname, done: true });
+    clearTimeout(t);
+    act({ a: 'names', names: { ...S.drafts }, ...(S.draftName != null ? { teamName: S.draftName } : {}), done: true });
   };
 }
 
@@ -728,14 +781,17 @@ function wrong(sid) {
   ui.lock.n = (ui.lock.n || 0) + 1;
   if (ui.lock.n >= 3) ui.lock.until = Date.now() + Math.min(40, 10 * (ui.lock.n - 2)) * 1000;
   saveUi();
-  sfx.err();
+  if (ui.lock.n >= 3) sfx.lock(); else sfx.err();
   if (S.mode === 'online') act({ a: 'err', s: sid });
   paintLock();
 }
 function right() { ui.lock.n = 0; ui.lock.until = 0; saveUi(); sfx.ok(); }
 let lockTimer;
+let wasLocked = false;
 function paintLock() {
   const on = locked();
+  if (wasLocked && !on) { sfx.unlock(); presence(); }
+  wasLocked = on;
   $$('[data-lockable]').forEach(b => b.disabled = on);
   let el = $('#lockmsg');
   if (on) {

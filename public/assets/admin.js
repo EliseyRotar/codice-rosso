@@ -2,6 +2,7 @@
 import { DATA } from './data.js';
 import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES, score } from './logic.js';
 import { esc, $, $$, store, toast, fmtTime, Live, api, connPill, timerLeft, fmtClock } from './util.js';
+import { sfx, muteButton } from './sound.js';
 
 const app = $('#app');
 const ROOM_NAMES = DATA.rooms.map(r => r.name);
@@ -42,8 +43,22 @@ async function login(pin, silent = false) {
   setInterval(tick, 1000);
 }
 
+// suoni per le guide: una squadra finisce, un badge si blocca per troppi errori, pausa
+let seen = null;
+function alerts(teams, ev) {
+  const cur = {};
+  for (const t of Object.values(teams)) for (let b = 1; b <= t.size; b++) cur[t.code + b] = t.players[b].err >= 3;
+  if (seen) {
+    for (const t of Object.values(teams)) { const o = seen.teams[t.code]; if (o && !o.finished && t.finished) { sfx.fanfare(); toast(`🏁 «${t.name}» ha finito!`, 5000); } }
+    if (Object.keys(cur).some(k => cur[k] && !seen.lock[k])) sfx.lock();
+    if (!!seen.paused !== !!ev.paused) (ev.paused ? sfx.pause : sfx.resume)();
+  }
+  seen = { teams: Object.fromEntries(Object.values(teams).map(t => [t.code, { finished: t.finished }])), lock: cur, paused: ev.paused };
+}
+
 function onMsg(m) {
   if (m.type !== 'teams') return;
+  alerts(m.teams, m.event || {});
   A.teams = m.teams; A.online = m.online || {}; A.doing = m.doing || {}; A.event = m.event || {}; A.skew = m.now - Date.now();
   paintRegia();
   if (A.tab === 'squadre') paintTeams();
@@ -57,6 +72,7 @@ function shell() {
   app.innerHTML = `<div class="wrap" style="max-width:1280px">${top(`<div class="row"><span class="sync" id="sync"></span><button class="btn ghost sm" id="logout">Esci</button></div>`)}
     <nav class="trail" role="tablist">${tabs.map(([k, l]) => `<li><a href="#${k}" data-tab="${k}" style="color:inherit;text-decoration:none">${l}</a></li>`).join('')}</nav>
     <main id="main" style="margin-top:14px"></main></div>`;
+  $('#logout').before(muteButton());
   $('#logout').onclick = () => { sessionStorage.removeItem('cr.pin'); location.reload(); };
   $$('[data-tab]').forEach(a => a.onclick = e => { e.preventDefault(); A.tab = a.dataset.tab; history.replaceState(null, '', '#' + A.tab); paintTab(); });
   paintStatus(); paintTab();
@@ -144,7 +160,8 @@ function bindTeamsShell() {
     const r = await cmd({ op: 'create', name: $('#tn').value.trim(), route: $('#tr').value, size: Number($('#ts').value) });
     if (r && r.ok) { toast(`Squadra creata: codice ${r.code}`); $('#tn').value = ''; }
   };
-  $('#three').onclick = async () => { const n = Object.keys(A.teams).length; for (const [i, r] of ['A', 'B', 'C'].entries()) await cmd({ op: 'create', name: `Squadra ${n + i + 1}`, route: r, size: 4 }); };
+  // senza nome: lo scelgono i ragazzi
+  $('#three').onclick = async () => { for (const r of ['A', 'B', 'C']) await cmd({ op: 'create', route: r, size: 4 }); };
   $('#wipe').onclick = () => { if (confirm('Eliminare TUTTE le squadre e i loro progressi?') && confirm('Sicuri sicuri?')) cmd({ op: 'deleteAll' }); };
 }
 
@@ -193,7 +210,7 @@ function cardHTML(t) {
   for (let i = 0; i < 4; i++) opts.push([`${i}:gate`, `Cancello · ${ROOM_NAMES[i]}`], [`${i}:room`, `Aula · ${ROOM_NAMES[i]}`]);
   opts.push(['4:room', 'Finale']);
   const phase = phaseLabel(t);
-  const sc = score(t, now());
+  const sc = score(t, now(), A.event);
   return `<div class="row" style="align-items:flex-start">
       <div class="grow"><h3 style="margin:0">${esc(t.name)} <button class="btn ghost sm" data-ren title="Rinomina" style="padding:2px 8px">✎</button></h3>
         <div class="muted" style="font-size:14px">Percorso <b>${t.route}</b> · ${t.size} giocatori · <b>${esc(phase)}</b></div></div>
@@ -258,7 +275,8 @@ function tick() {
   paintRegia();
   $$('[data-timer]').forEach(el => {
     const t = A.teams[el.dataset.timer]; if (!t) return;
-    el.textContent = t.started ? (t.finished ? '🏁 ' + fmtTime(t.finished - t.started) : '⏱ ' + fmtTime(now() - t.started)) : 'non iniziata';
+    const ms = score(t, now(), A.event).ms;
+    el.textContent = t.started ? (t.finished ? '🏁 ' : A.event.paused ? '⏸ ' : '⏱ ') + fmtTime(ms) : 'non iniziata';
   });
   if (A.tab === 'classifica') paintBoard(true);
 }
@@ -268,7 +286,7 @@ function paintBoard(onlyTimes = false) {
   const box = $('#board'); if (!box) return;
   if (!A.sync) { box.innerHTML = '<p class="muted">Serve il sync attivo.</p>'; return; }
   const list = Object.values(A.teams);
-  const rows = list.map(t => ({ t, sc: score(t, now()) })).sort((a, b) => b.sc.points - a.sc.points);
+  const rows = list.map(t => ({ t, sc: score(t, now(), A.event) })).sort((a, b) => b.sc.points - a.sc.points);
   const html = `<table style="width:100%;border-collapse:collapse;font-size:18px"><tr class="muted" style="font-size:14px;text-align:left"><th></th><th>Squadra</th><th>Punti</th><th>Errori</th><th>Aiuti</th><th style="text-align:right">Tempo</th></tr>${rows.map(({ t, sc }, i) => `<tr style="border-bottom:1px solid var(--rule)">
     <td style="font-family:var(--hand);font-size:28px;width:50px">${['🥇', '🥈', '🥉'][i] || i + 1}</td>
     <td><b>${esc(t.name)}</b><div class="muted" style="font-size:14px">${esc(phaseLabel(t))}</div></td>

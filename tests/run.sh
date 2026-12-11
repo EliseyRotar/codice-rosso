@@ -13,3 +13,6 @@ trap cleanup EXIT
 for i in $(seq 1 60); do curl -sf localhost:8788/api/health | grep -q '"sync":true' && break; sleep 1; done
 node tests/game.mjs
 node tests/features.mjs
+# simulazioni: 25 squadre di robot sul server, poi una classe intera nel browser
+SYNC=http://localhost:8790 TEAMS=25 node tests/stress.mjs
+TEAMS=${CLASS_TEAMS:-4} node tests/classe.mjs

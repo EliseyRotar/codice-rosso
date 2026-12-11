@@ -5,6 +5,9 @@
 import { DATA } from './data.js';
 import { esc, $, $$, store } from './util.js';
 import { mountWheel } from './cesare.js';
+import { sfx } from './sound.js';
+// i suoni li fa solo il proiettore (la finestra del presentatore resta muta)
+const snd = k => { if (!PRESENTER) sfx[k](); };
 
 const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const q = new URLSearchParams(location.search);
@@ -136,7 +139,7 @@ function bindNav() {
   const p = $('#pres'); if (p) p.onclick = () => window.open(`?r=${st.r}&p=1&i=${st.i}`, 'cr-presentatore', 'width=1280,height=800');
   const f = $('#fs'); if (f) f.onclick = toggleFs;
 }
-const go = i => { st.i = i; render(); };
+const go = i => { if (i !== st.i) snd('whoosh'); st.i = i; render(); };
 const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 
 let wheel = null;
@@ -144,12 +147,12 @@ function widgets() {
   wheel = null;
   if ($('#wheel')) {
     const enc = k => { $('#ct').textContent = $('#pt').value.toUpperCase().replace(/[^A-Z ]/g, '').replace(/[A-Z]/g, c => AZ[(AZ.indexOf(c) + k) % 26]); $('#kk').textContent = k; };
-    wheel = mountWheel($('#wheel'), { k: st.k, preview: false, onChange: k => { st.k = k; enc(k); ch?.postMessage({ type: 'w', k }); } });
+    wheel = mountWheel($('#wheel'), { k: st.k, preview: false, onChange: k => { st.k = k; enc(k); snd('tick'); ch?.postMessage({ type: 'w', k }); } });
     $('#pt').oninput = () => { enc(wheel.get()); ch?.postMessage({ type: 'pt', v: $('#pt').value }); };
     enc(st.k);
   }
   if ($('#sws')) {
-    $$('#sws .sw').forEach(s => s.onclick = () => { st.sw[Number(s.dataset.i)] ^= 1; paintSw(); ch?.postMessage({ type: 'sw', v: st.sw }); });
+    $$('#sws .sw').forEach(s => s.onclick = () => { st.sw[Number(s.dataset.i)] ^= 1; paintSw(); snd('click'); ch?.postMessage({ type: 'sw', v: st.sw }); });
     paintSw();
   }
 }
@@ -180,10 +183,10 @@ async function guideNotes() {
 
 ch && (ch.onmessage = e => {
   const m = e.data || {};
-  if (m.type === 'go') { if (m.r !== st.r || m.i !== st.i) { st.r = m.r; st.i = m.i; render(false); } }
+  if (m.type === 'go') { if (m.r !== st.r || m.i !== st.i) { snd('whoosh'); st.r = m.r; st.i = m.i; render(false); } }
   else if (m.type === 'w') { st.k = m.k; if (wheel && wheel.get() !== m.k) wheel.set(m.k); }
   else if (m.type === 'pt') { const i = $('#pt'); if (i) { i.value = m.v; i.dispatchEvent(new Event('input')); } }
-  else if (m.type === 'sw') { st.sw = m.v; paintSw(); }
+  else if (m.type === 'sw') { st.sw = m.v; paintSw(); snd('click'); }
   else if (m.type === 'hello') ch.postMessage({ type: 'go', r: st.r, i: st.i });
 });
 

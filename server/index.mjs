@@ -5,7 +5,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { WebSocketServer } from 'ws';
-import { apply, newTeam, makeCode, progress, phaseLabel, currentRoom, score } from '../public/assets/logic.js';
+import { apply, newTeam, makeCode, progress, phaseLabel, currentRoom, score, pauseOverlap } from '../public/assets/logic.js';
 import { ROUTES, ROOMS, ROLES, WARMUPS, PHRASE, expand } from '../src/data.mjs';
 import { GUIDE } from '../src/guide.mjs';
 
@@ -56,8 +56,8 @@ const allDoing = () => {
   for (const w of sockets) if (w.meta.kind === 'team' && w.meta.doing) (o[w.meta.code] ||= {})[w.meta.badge] = w.meta.doing;
   return o;
 };
-const board = () => Object.values(teams).map(t => ({
-  code: t.code, name: t.name, started: t.started, finished: t.finished, progress: progress(t), phase: phaseLabel(t), room: currentRoom(t), ...score(t),
+const board = (now = Date.now()) => Object.values(teams).map(t => ({
+  code: t.code, name: t.name, started: t.started, finished: t.finished, progress: progress(t), phase: phaseLabel(t), room: currentRoom(t), ...score(t, now, event),
 }));
 const teamsMsg = () => ({ type: 'teams', teams, online: allOnline(), doing: allDoing(), event, now: Date.now() });
 function pushAdmin() {
@@ -124,6 +124,8 @@ function adminOp(body) {
     else {
       // il timer resta fermo durante la pausa
       if (event.timerEnd && event.pausedAt) event.timerEnd += now - event.pausedAt;
+      // il tempo di gioco delle squadre non conta la pausa
+      if (event.pausedAt) for (const t of Object.values(teams)) { const d = pauseOverlap(t, event.pausedAt, now); if (d) t.pausedMs = (t.pausedMs || 0) + d; }
       event = { ...event, paused: false, pausedAt: null };
     }
     save(); pushEvent(); pushAdmin();

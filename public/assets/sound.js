@@ -43,7 +43,7 @@ function noise(dur, { vol = 0.25, at = 0, freq = 400 } = {}) {
   s.start(t0);
 }
 
-export const sfx = {
+const S = {
   click: () => tone(880, 0.05, { type: 'square', vol: 0.06 }),
   tick: () => tone(1400, 0.025, { type: 'triangle', vol: 0.05 }),
   step: () => tone(520, 0.06, { type: 'triangle', vol: 0.07 }),
@@ -62,7 +62,41 @@ export const sfx = {
     n.forEach(([f, at], i) => tone(f, i === n.length - 1 ? 0.9 : 0.18, { type: 'square', vol: 0.09, at }));
     n.forEach(([f, at], i) => tone(f / 2, i === n.length - 1 ? 0.9 : 0.18, { type: 'triangle', vol: 0.1, at }));
   },
+  // tocco leggero su ogni pulsante
+  tap: () => tone(1100, 0.03, { type: 'triangle', vol: 0.035 }),
+  // un compagno ha il suo sigillo
+  seal: () => { tone(1568, 0.09, { type: 'sine', vol: 0.12 }); tone(2093, 0.22, { type: 'sine', vol: 0.1, at: 0.08 }); },
+  // badge registrati / ingresso a scuola
+  enter: () => { [392, 523, 659].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.12, at: i * 0.1 })); },
+  whoosh: () => noise(0.35, { vol: 0.18, freq: 1200 }),
+  // troppi errori: sistema bloccato
+  lock: () => { tone(110, 0.5, { type: 'sawtooth', vol: 0.12 }); tone(98, 0.5, { type: 'square', vol: 0.06, at: 0.05 }); },
+  unlock: () => { tone(523, 0.08, { type: 'triangle', vol: 0.1 }); tone(784, 0.14, { type: 'triangle', vol: 0.1, at: 0.08 }); },
+  // rete
+  down: () => { tone(660, 0.12, { type: 'triangle', vol: 0.1 }); tone(440, 0.2, { type: 'triangle', vol: 0.1, at: 0.12 }); },
+  up: () => { tone(440, 0.1, { type: 'triangle', vol: 0.1 }); tone(660, 0.16, { type: 'triangle', vol: 0.1, at: 0.1 }); },
+  // regia
+  pause: () => { [784, 587, 392].forEach((f, i) => tone(f, 0.25, { type: 'sine', vol: 0.14, at: i * 0.16 })); },
+  resume: () => { [392, 587, 784].forEach((f, i) => tone(f, 0.2, { type: 'sine', vol: 0.14, at: i * 0.12 })); },
+  warn: () => { for (let i = 0; i < 3; i++) tone(988, 0.12, { type: 'square', vol: 0.07, at: i * 0.22 }); },
+  timeup: () => { for (let i = 0; i < 6; i++) { tone(880, 0.16, { type: 'square', vol: 0.09, at: i * 0.3 }); tone(660, 0.14, { type: 'square', vol: 0.09, at: i * 0.3 + 0.15 }); } },
+  // classifica: sorpasso / porta aperta da una squadra
+  up2: () => { tone(784, 0.07, { type: 'triangle', vol: 0.08 }); tone(1047, 0.1, { type: 'triangle', vol: 0.08, at: 0.06 }); },
 };
+
+// lo stesso suono richiesto due volte di fila (es. dal PC e dal server) suona una volta sola
+const last = {};
+export const sfx = Object.fromEntries(Object.entries(S).map(([k, f]) => [k, () => {
+  const n = performance.now();
+  if (n - (last[k] || -1e9) < 250) return;
+  last[k] = n; f();
+}]));
+
+// tocco su tutti i pulsanti (le azioni importanti hanno poi il loro suono)
+addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button, .btn, summary, [role=tab]');
+  if (b && !b.disabled && !b.classList.contains('mute') && !b.matches('[data-sw],[data-add],.cell.click')) sfx.tap();
+}, true);
 
 // Pulsante 🔊/🔇 da mettere nelle intestazioni.
 export function muteButton() {
