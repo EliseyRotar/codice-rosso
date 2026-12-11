@@ -67,10 +67,12 @@ function log(t, m, now) {
   if (t.log.length > 40) t.log.splice(0, t.log.length - 40);
 }
 
+// La porta non si apre da sola: ogni ragazzo, sul suo PC, scrive i sigilli di TUTTI i compagni
+// (se li devono dire a voce). Si apre quando tutti hanno il sigillo e tutti li hanno scritti.
+export const unlocked = (t, b, r) => !!(t.players[b].unlock && t.players[b].unlock[r]);
 function checkDoor(t, r, now) {
-  // il terminale finale non si apre da solo: i ragazzi si dicono le parole e le scrivono tutte insieme
-  if (t.door[r] || r === 3) return;
-  for (let b = 1; b <= t.size; b++) if (!t.players[b].seal[ROOM_IDS[r]]) return;
+  if (t.door[r]) return;
+  for (let b = 1; b <= t.size; b++) if (!t.players[b].seal[ROOM_IDS[r]] || !unlocked(t, b, r)) return;
   t.door[r] = true;
   log(t, `Porta aperta: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
   if (r === 3 && !t.finished) { t.finished = now; log(t, 'Registro ripristinato! 🎉', now); }
@@ -185,6 +187,14 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
       const r = Number(act.r);
       if (!(r >= 0 && r < 4) || t.door[r]) return false;
       if (!admin && !act.manual) return false;
+      if (!admin) {
+        // un ragazzo ha scritto i sigilli di tutti: segna il suo PC e apre solo quando l'hanno fatto tutti
+        if (!okBadge || unlocked(t, b, r)) return false;
+        (t.players[b].unlock ||= {})[r] = now;
+        log(t, `Badge ${b}: sigilli di tutti inseriti (${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]})`, now);
+        checkDoor(t, r, now);
+        break;
+      }
       for (let i = 0; i <= r; i++) { t.gate[i] = true; t.door[i] = true; }
       if (!t.started) t.started = now;
       if (admin) t.helps = (t.helps || 0) + 1;

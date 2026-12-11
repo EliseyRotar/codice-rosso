@@ -1,6 +1,6 @@
 // Codice Rosso — pagina del giocatore.
 import { DATA } from './data.js';
-import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam, score, readyCount } from './logic.js';
+import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam, score, readyCount, unlocked } from './logic.js';
 import { esc, $, $$, norm, normNum, H, store, tab, toast, confetti, Live, api, clientId, deviceId, connPill, timerLeft, fmtClock, fmtTime, doorFx, msgFx, pauseFx } from './util.js';
 import { mountWheel } from './cesare.js';
 import { sfx, muteButton } from './sound.js';
@@ -514,10 +514,12 @@ function paintLive(sc) {
       const html = doorInner(r);
       if (d.dataset.h !== html) {
         // conserva quello che si sta scrivendo nel modulo manuale
-        const typed = $$('[data-ds]', d).map(i => i.value), open = $('details', d)?.open;
+        const typed = $$('[data-ds]', d).map(i => i.value), fe = document.activeElement;
+        const fid = fe && d.contains(fe) && fe.id ? fe.id : '', fsel = fid ? [fe.selectionStart, fe.selectionEnd] : null;
         d.innerHTML = html; d.dataset.h = html;
         $$('[data-ds]', d).forEach((i, k) => { if (typed[k]) i.value = typed[k]; });
-        if (open) $('details', d).open = true;
+        const nf = fid && document.getElementById(fid);
+        if (nf) { nf.focus({ preventScroll: true }); try { nf.setSelectionRange(...fsel); } catch {} }
         bindDoor(r);
       }
     }
@@ -657,24 +659,30 @@ function roomHTML(r) {
 }
 
 function doorInner(r) {
-  const id = ROOM_IDS[r], t = S.team, fin = r === 3;
-  const mine = me().seal[id];
+  const id = ROOM_IDS[r], t = S.team, fin = r === 3, online = S.mode === 'online';
+  const mine = me().seal[id], what = fin ? 'parola' : 'sigillo', whats = fin ? 'parole' : 'sigilli';
+  const done = online && unlocked(t, S.badge, r);
+  let nUnl = 0;
   const seals = [];
   for (let b = 1; b <= t.size; b++) {
-    const ro = DATA.roles[b - 1], nm = t.names[b] || {}, ok = !!t.players[b].seal[id];
+    const ro = DATA.roles[b - 1], nm = t.names[b] || {}, ok = !!t.players[b].seal[id], un = unlocked(t, b, r);
+    if (un) nUnl++;
     const on = S.mode === 'local' ? b === S.badge : S.online.includes(b);
     seals.push(`<div class="seal ${ok ? 'ok' : ''} ${b === S.badge ? 'me' : ''}" style="--c:${ro.color}"><span class="e">${ro.emoji}</span>
-      <div><b>${esc(nm.n || ro.name)}</b> ${S.mode === 'online' ? `<span class="dot ${on ? 'on' : ''}" title="${on ? 'connesso' : 'non connesso'}" style="display:inline-block;width:8px;height:8px"></span>` : ''}
-      <div class="st">${ok ? (fin ? '✔ parola pronta' : '✔ sigillo pronto') : '⏳ al lavoro'}</div></div></div>`);
+      <div><b>${esc(nm.n || ro.name)}</b> ${online ? `<span class="dot ${on ? 'on' : ''}" title="${on ? 'connesso' : 'non connesso'}" style="display:inline-block;width:8px;height:8px"></span>` : ''}
+      <div class="st">${!ok ? '⏳ al lavoro' : online && un ? `✔ ha scritto le ${whats} di tutti` : `✔ ${what} pronto`.replace('parola pronto', 'parola pronta')}</div></div></div>`);
   }
-  const manual = `<details class="manual" ${S.mode === 'local' || fin ? 'open' : ''}><summary>${fin ? 'Le parole di tutta la squadra' : S.mode === 'local' ? 'Apri la porta con i sigilli di tutti' : 'Problemi di rete? Apri la porta scrivendo i sigilli a mano'}</summary>
-    <form id="doorf" autocomplete="off"><p class="muted" style="font-size:15px">${fin ? 'Ognuno ha scoperto una parola sul suo PC: ditevele a voce e scrivetele qui, nell\'ordine dei badge. Insieme formano la frase che riaccende il registro.' : 'Ognuno legge il proprio sigillo, nell\'ordine dei badge.'}</p>
-    ${Array.from({ length: t.size }, (_, i) => { const ro = DATA.roles[i]; return `<label class="f" for="ds-${i + 1}">${ro.emoji} ${esc(ro.name)}</label><input class="in mono" id="ds-${i + 1}" data-ds="${i + 1}" ${i + 1 === S.badge && mine ? `value="${esc(mine)}"` : ''}>`; }).join('')}
-    <div class="answer"><button class="btn" data-lockable>${fin ? 'Ripristina il registro' : 'Apri la porta'}</button></div><div class="msg" id="dmsg"></div></form></details>`;
+  const form = done
+    ? `<div class="solved">✔ Hai scritto ${fin ? 'le parole' : 'i sigilli'} di tutti. ${nUnl < t.size ? `Aspetta i compagni: ${nUnl} su ${t.size} hanno finito.` : ''}</div>`
+    : `<form id="doorf" autocomplete="off">
+    ${Array.from({ length: t.size }, (_, i) => { const ro = DATA.roles[i], nm = t.names[i + 1] || {}; return `<label class="f" for="ds-${i + 1}">${ro.emoji} ${esc(nm.n || ro.name)}${i + 1 === S.badge ? ' (tu)' : ''}</label><input class="in mono" id="ds-${i + 1}" data-ds="${i + 1}" ${i + 1 === S.badge && mine ? `value="${esc(mine)}"` : ''}>`; }).join('')}
+    <div class="answer"><button class="btn" data-lockable>${fin ? 'Ripristina il registro' : 'Apri la porta'}</button></div><div class="msg" id="dmsg"></div></form>`;
+  const how = online
+    ? `La ${fin ? 'frase' : 'porta'} si ${fin ? 'ricompone' : 'apre'} solo quando <b>ognuno di voi</b> ha scritto sul suo PC ${fin ? 'le parole' : 'i sigilli'} di <b>tutta la squadra</b>. Ditevi a voce ${fin ? 'le parole' : 'i sigilli'}: nessuno li vede sullo schermo degli altri!`
+    : `Scrivete ${fin ? 'le parole' : 'i sigilli'} di tutti i badge, nell'ordine.`;
   return `<h3>${fin ? '🖥️ Il terminale di ripristino' : '🚪 La porta'}</h3>
-    ${mine ? `<p>Il tuo ${fin ? 'pezzo della frase' : 'sigillo'}: <b style="font-family:var(--mono)">${esc(mine)}</b>. ${S.mode === 'online' ? (fin ? 'Non basta: il registro si riaccende solo quando qualcuno scrive qui sotto <b>le parole di tutti</b>. Parlatevi!' : 'Quando tutti hanno il sigillo la porta si apre da sola su tutti i PC.') : ''}</p>`
-      : `<p>${fin ? 'Ogni badge scopre una parola: il registro si riaccende quando le scrivete tutte qui sotto.' : 'La porta si apre solo con i sigilli di tutti i badge della squadra.'} Completa le tue prove per ottenere il tuo.</p>`}
-    <div class="seals">${seals.join('')}</div>${manual}`;
+    <p>${mine ? `Il tuo ${fin ? 'pezzo della frase' : 'sigillo'}: <b style="font-family:var(--mono)">${esc(mine)}</b>. ` : 'Completa le tue prove per ottenere il tuo. '}${how}</p>
+    <div class="seals">${seals.join('')}</div>${form}`;
 }
 
 function attestatoURL() {
@@ -952,7 +960,7 @@ function bindDoor(r) {
       const rd = DATA.routes[code][b - 1][id];
       const exp = id === 'inf' ? rd.h : rd.h2;
       if ((await H(`${code}:${b}:${sealSid}:${v}`)) !== exp) {
-        say('dmsg', `Il sigillo del badge ${DATA.roles[b - 1].name} non è corretto.`, false); wrong('door.' + r); return;
+        say('dmsg', `Il sigillo di ${esc(S.team.names[b]?.n || DATA.roles[b - 1].name)} non è corretto: chiedeteglielo di nuovo.`, false); wrong('door.' + r); return;
       }
     }
     right(); act({ a: 'door', r, manual: true });

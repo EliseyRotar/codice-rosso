@@ -73,9 +73,23 @@ for (const p of P) await p.waitForSelector('#st-ses-1');
 await P[0].click('.cz [data-d="1"]');
 await P[0].screenshot({ path: OUT + '03-ses.png', fullPage: true });
 for (let i = 0; i < 3; i++) { await solveAns(P[i], 'ses.1', SOL[i].ses.a1.toLowerCase()); await solveAns(P[i], 'ses.2', SOL[i].ses.seal); }
-await P[0].waitForTimeout(800);
-await P[2].waitForSelector('#gatein', { timeout: 8000 }).catch(() => {});
-ok(!!(await P[2].$('#gatein')), 'porta Lab SISTEMI aperta in automatico');
+// la porta non si apre da sola: ognuno scrive sul suo PC i sigilli di tutti
+async function unlockAll(id, check) {
+  await P[0].waitForTimeout(800);
+  ok(!(await P[2].$('#gatein')) && !(await P[2].$('.final')), `${id}: con tutti i sigilli pronti la porta resta chiusa`);
+  for (let i = 0; i < P.length; i++) {
+    for (let j = 0; j < P.length; j++) await P[i].fill(`#ds-${j + 1}`, String(SOL[j][id].seal).toLowerCase());
+    await P[i].click('#doorf button');
+    if (i < P.length - 1) { await P[i].waitForSelector('#door .solved', { timeout: 8000 }); }
+  }
+  await P[2].waitForSelector(check, { timeout: 8000 }).catch(() => {});
+  return !!(await P[2].$(check));
+}
+// un sigillo sbagliato non segna il PC
+await P[0].fill('#ds-1', 'sbagliato'); await P[0].click('#doorf button'); await P[0].waitForTimeout(400);
+ok(!!(await P[0].$('#doorf')), 'sigillo sbagliato: la serratura del PC resta chiusa');
+await P[0].waitForTimeout(1600);
+ok(await unlockAll('ses', '#gatein'), 'porta Lab SISTEMI aperta quando tutti hanno scritto i sigilli di tutti');
 
 // Lab TPSIT
 await gate(P[0], '11');
@@ -87,6 +101,7 @@ for (let i = 0; i < 3; i++) {
   if (i === 0) await P[0].screenshot({ path: OUT + '04-tps.png', fullPage: true });
   await solveAns(P[i], 'tps.2', SOL[i].tps.seal);
 }
+ok(await unlockAll('tps', '#gatein'), 'porta Lab TPSIT aperta quando tutti hanno scritto i sigilli di tutti');
 
 // Lab INFO
 await gate(P[2], 'ciclo');
@@ -123,6 +138,7 @@ for (let i = 0; i < 3; i++) {
   ok(!(await p.$('#msg-inf-1')) || /sigillo/.test(await p.textContent('#msg-inf-1')), 'Pixel raccoglie il sigillo, badge ' + (i + 1));
 }
 await P[0].waitForTimeout(2000);
+ok(await unlockAll('inf', '#gatein'), 'porta Lab INFO aperta quando tutti hanno scritto i sigilli di tutti');
 
 // Presidenza
 await gate(P[0], 'curioso');
@@ -138,13 +154,10 @@ for (let i = 0; i < 3; i++) {
   ok(true, 'Presidenza: Pixel raccoglie la parola in ordine, badge ' + (i + 1));
   if (i === 1) { await p.waitForTimeout(400); await adm.screenshot({ path: OUT + '07-admin.png', fullPage: true }); }
 }
-// il registro non si riaccende da solo: i ragazzi si dicono le parole e uno le scrive tutte
-await P[0].waitForTimeout(800);
-ok(!(await P[0].$('.final')), 'finale: con tutte le parole pronte il registro non si accende da solo');
-for (let i = 0; i < P.length; i++) await P[0].fill(`#ds-${i + 1}`, SOL[i].fin.seal.toLowerCase());
-await P[0].click('#doorf button');
+// il registro non si riaccende da solo: ognuno scrive le parole di tutti
+ok(await unlockAll('fin', '.final'), 'finale: registro acceso quando tutti hanno scritto le parole di tutti');
 for (const p of P) await p.waitForSelector('.final', { timeout: 8000 });
-ok(true, 'finale raggiunto su tutti i PC (parole di tutti scritte insieme)');
+ok(true, 'finale raggiunto su tutti i PC');
 await P[0].waitForTimeout(1500);
 await P[0].screenshot({ path: OUT + '08-final.png', fullPage: true });
 await adm.waitForTimeout(800);

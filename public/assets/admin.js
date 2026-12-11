@@ -1,6 +1,6 @@
 // Codice Rosso — pannello delle guide.
 import { DATA } from './data.js';
-import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES, score, readyCount } from './logic.js';
+import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES, score, readyCount, unlocked } from './logic.js';
 import { esc, $, $$, store, toast, fmtTime, Live, api, connPill, timerLeft, fmtClock } from './util.js';
 import { sfx, muteButton } from './sound.js';
 
@@ -219,6 +219,7 @@ function cardHTML(t) {
         <div class="muted" style="font-family:var(--mono);font-size:13px">⭐ ${sc.points} · ❌ ${sc.errors} · 🆘 ${sc.helps}</div></div></div>
     <div class="bar" style="color:var(--ink2);margin:10px 0"><span class="t" style="border-color:var(--ink)"><i style="width:${p}%;background:repeating-linear-gradient(90deg,#51cf66 0 8px,transparent 8px 10px)"></i></span><span>${p}%</span></div>
     ${t.namesDone ? '' : `<p class="muted" style="font-size:14px">⏳ Stanno registrando la squadra · pronti <b>${readyCount(t)} su ${t.size}</b> (si parte quando sono pronti tutti).</p>`}
+    ${(() => { const r = currentRoom(t); if (!t.namesDone || r > 3 || !t.gate[r]) return ''; let sg = 0, un = 0, who = []; for (let x = 1; x <= t.size; x++) { if (t.players[x].seal[ROOM_IDS[r]]) sg++; if (unlocked(t, x, r)) un++; else who.push(esc(t.names[x]?.n || 'badge ' + x)); } return sg < t.size ? '' : `<p class="muted" style="font-size:14px">🚪 Porta: hanno scritto i sigilli di tutti <b>${un} su ${t.size}</b>${who.length ? ` · mancano: ${who.join(', ')}` : ''}</p>`; })()}
     <table style="width:100%;border-collapse:collapse;font-size:15px">${rows.join('')}</table>
     <div class="row" style="margin-top:12px">
       ${r < 4 && !t.gate[r] ? `<button class="btn sm" data-gate="${r}">🔓 Apri cancello</button>` : ''}

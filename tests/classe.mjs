@@ -90,6 +90,19 @@ function plan(map, word) {
     q = nq;
   }
 }
+// la porta: ognuno, sul suo PC, scrive i sigilli di tutti (se li dicono a voce)
+async function unlockDoor(k, r) {
+  const id = ['ses', 'tps', 'inf', 'fin'][r];
+  await k.p.waitForFunction(n => document.querySelectorAll('#door .seal.ok').length >= n || !document.querySelector('#door'), k.t.size, { timeout: 300000 });
+  for (let tries = 0; tries < 6 && await k.p.$('#doorf'); tries++) {
+    await k.p.waitForSelector('.pausefx', { state: 'detached', timeout: 60000 });
+    for (let i = 0; i < k.t.size; i++) await k.p.fill(`#ds-${i + 1}`, String(k.t.sol[i][id].seal).toLowerCase());
+    await k.p.click('#doorf button').catch(() => {});
+    await k.p.waitForSelector('#door .solved, .final, #gatein', { timeout: 8000 }).catch(() => {});
+    if (!(await k.p.$('#doorf'))) break;
+  }
+  k.unlocks = (k.unlocks || 0) + 1;
+}
 // aspetta che la squadra sia nell'aula r (cancello già aperto da qualcuno)
 const ROOM_SEL = ['#st-ses-1', '#swtry, #st-tps-1.done', '#prun, #st-inf-1.done', '#in-fin-1, #st-fin-1.done'];
 async function gateOrRoom(k, r) {
@@ -165,6 +178,7 @@ async function play(k) {
     if (t.i === 2 && b === 1) { await k.p.reload(); await k.p.waitForSelector('#st-ses-1.done', { timeout: 20000 }); k.reloaded = true; }
     await answer(k, 'ses.2', S.ses.seal);
   }
+  await unlockDoor(k, 0);
 
   // ---- Lab TPSIT
   await gateOrRoom(k, 1);
@@ -190,6 +204,7 @@ async function play(k) {
   }
   if (Math.random() < 0.4) await wrongAnswer(k, '#in-tps-2', 'form[data-ans="tps.2"] button');
   await answer(k, 'tps.2', S.tps.seal);
+  await unlockDoor(k, 1);
 
   // ---- Lab INFO
   await gateOrRoom(k, 2);
@@ -199,6 +214,8 @@ async function play(k) {
     await k.p.click('#prun');
     await k.p.waitForSelector('#st-inf-1.done, #gatein', { timeout: 60000 });
   }
+
+  await unlockDoor(k, 2);
 
   // ---- Presidenza
   await gateOrRoom(k, 3);
@@ -210,14 +227,8 @@ async function play(k) {
   for (const a of plan(S.fin.field, S.fin.seal)) await k.p.click(`[data-add="${a}"]`);
   await k.p.click('#prun');
   await k.p.waitForSelector('#st-fin-3.done, .final', { timeout: 60000 });
-  // finale: il primo badge aspetta le parole di tutti e le scrive nel terminale
-  if (k.b === 1) {
-    await k.p.waitForFunction(n => document.querySelectorAll('#door .seal.ok').length === n || !!document.querySelector('.final'), t.size, { timeout: 180000 });
-    if (!(await k.p.$('.final'))) {
-      for (let i = 0; i < t.size; i++) await k.p.fill(`#ds-${i + 1}`, t.sol[i].fin.seal.toLowerCase());
-      await k.p.click('#doorf button');
-    }
-  }
+  // finale: ognuno scrive le parole di tutti nel terminale
+  await unlockDoor(k, 3);
   await k.p.waitForSelector('.final', { timeout: 180000 });
   k.done = true;
 }

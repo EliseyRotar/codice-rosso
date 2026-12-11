@@ -7,7 +7,7 @@ export const GUIDE = {
 <li>Ogni ragazzo apre il sito sul suo PC, scrive il <b>codice squadra</b> e sceglie il suo badge. In alternativa copiate dal pannello il link diretto di ogni badge.</li>
 <li>Uno qualsiasi scrive i nomi di tutti sui badge: compaiono in tempo reale sugli altri PC. Si scrivono <b>all'inizio</b>, servono per la firma finale.</li>
 <li>Prima di ogni aula c'è un cancello: basta che <b>uno</b> scriva la parola d'ordine e si apre su tutti i PC della squadra.</li>
-<li>Dentro l'aula ognuno risolve le sue prove da solo. La <b>porta si apre da sola</b> su tutti i PC quando l'ultimo badge ottiene il sigillo.</li>
+<li>Dentro l'aula ognuno risolve le sue prove da solo. Alla fine ognuno ottiene un <b>sigillo</b> (in Presidenza una parola). La <b>porta non si apre da sola</b>: <b>ognuno, sul proprio PC, deve scrivere i sigilli di tutti i compagni</b>, quindi devono dirseli a voce. Si apre quando l'hanno fatto tutti. Nel pannello vedete chi manca (🚪 Porta: x su y · mancano: …).</li>
 <li>Il PIN guida funziona anche come parola d'ordine di emergenza a ogni cancello. Dopo 3 errori di fila il badge si blocca per qualche secondo (10 s, poi 20, 30, 40).</li>
 <li>Senza rete il sito passa in <b>modalità locale</b>: ogni PC va per conto suo e la porta si apre scrivendo a mano i sigilli dei compagni.</li>
 </ol>`,

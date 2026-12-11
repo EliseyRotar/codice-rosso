@@ -4,7 +4,7 @@
 // Uso: SYNC=http://localhost:8790 TEAMS=15 node tests/stress.mjs   (RESTART=1 riavvia il server locale)
 import WebSocket from 'ws';
 import { spawn } from 'node:child_process';
-import { currentRoom, ROOM_IDS, STAGES, SEAL_STAGE, score } from '../public/assets/logic.js';
+import { currentRoom, ROOM_IDS, STAGES, SEAL_STAGE, score, unlocked } from '../public/assets/logic.js';
 
 const SYNC = process.env.SYNC || 'http://localhost:8790';
 const WS = SYNC.replace(/^http/, 'ws');
@@ -100,10 +100,10 @@ class Bot {
       }
       const r = currentRoom(t);
       if (r >= 4) { this.done = true; break; }
-      // finale: il registro non si accende da solo; il primo badge scrive le parole di tutti
-      if (r === 3 && this.badge === 1) {
-        let all = true; for (let x = 1; x <= t.size; x++) if (!t.players[x].seal.fin) all = false;
-        if (all) { await this.act({ a: 'door', r: 3, manual: true }); continue; }
+      // la porta non si apre da sola: quando tutti hanno il sigillo, ognuno scrive quelli di tutti
+      if (t.gate[r] && !unlocked(t, this.badge, r)) {
+        let all = true; for (let x = 1; x <= t.size; x++) if (!t.players[x].seal[ROOM_IDS[r]]) all = false;
+        if (all) { await this.act({ a: 'door', r, manual: true }); continue; }
       }
       if (!t.gate[r]) {
         if (Math.random() < 0.25) await this.act({ a: 'err', s: 'gate.' + r });
