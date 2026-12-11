@@ -92,11 +92,19 @@ export async function api(path, { method = 'GET', body, pin } = {}) {
 }
 
 // id del browser: serve al server per capire se lo stesso badge è aperto su un altro PC
+// Una per scheda: due schede dello stesso browser contano come due PC.
 export function clientId() {
-  let id = store.get('cr.cid');
-  if (!id) { id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store.set('cr.cid', id); }
+  let id = tab.get('cr.cid');
+  if (!id) { id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); tab.set('cr.cid', id); }
   return id;
 }
+
+// Memoria della singola scheda (sopravvive al ricaricamento, non è condivisa con le altre schede)
+export const tab = {
+  get(k, d = null) { try { const v = sessionStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { sessionStorage.removeItem(k); } catch {} },
+};
 
 // Pallino di connessione fisso in alto a destra, su tutte le pagine.
 // state: 'on' | 'off' | 'local' | 'wait' ; pending: azioni in attesa di invio

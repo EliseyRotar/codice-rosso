@@ -113,12 +113,12 @@ function teamsShell() {
   <section class="paper">
     <h2>Nuova squadra</h2>
     <form id="newt" class="row" autocomplete="off" style="align-items:flex-end">
-      <div class="grow" style="min-width:200px"><label class="f" for="tn">Nome</label><input id="tn" class="in" placeholder="es. I Bit Ribelli" maxlength="40"></div>
+      <div class="grow" style="min-width:200px"><label class="f" for="tn">Nome</label><input id="tn" class="in" placeholder="facoltativo: lo scelgono i ragazzi" maxlength="40"></div>
       <div><label class="f" for="tr">Percorso</label><select id="tr" class="in"><option>A</option><option>B</option><option>C</option></select></div>
       <div><label class="f" for="ts">Giocatori</label><select id="ts" class="in"><option value="4">4</option><option value="3">3</option></select></div>
       <button class="btn">Crea squadra</button>
     </form>
-    <p class="muted" style="font-size:15px;margin-top:12px">Squadre nella stessa aula su percorsi diversi, così non si copiano. Ogni squadra riceve un codice di 4 caratteri da dare ai ragazzi.
+    <p class="muted" style="font-size:15px;margin-top:12px">Squadre nella stessa aula su percorsi diversi, così non si copiano. Ogni squadra riceve un codice di 4 caratteri da dare ai ragazzi. Il <b>nome</b> lo scelgono i ragazzi all'inizio (se lo scrivete qui lo trovano già compilato).
       <button class="btn ghost sm" id="three">Crea 3 squadre (A, B, C)</button></p>
   </section>
   <div id="teams"></div>

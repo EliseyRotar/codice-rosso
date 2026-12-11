@@ -83,6 +83,7 @@ function adminOp(body) {
   if (body.op === 'create') {
     let code; do { code = makeCode(); } while (teams[code]);
     teams[code] = newTeam({ code, name: body.name || `Squadra ${Object.keys(teams).length + 1}`, route: body.route, size: Number(body.size) }, now);
+    if (body.name) teams[code].nameSet = true; // nome dato dalla guida: i ragazzi lo trovano già scritto
     save(); pushAdmin();
     return { ok: true, code };
   }

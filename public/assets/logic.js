@@ -98,6 +98,7 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
   switch (a) {
     case 'names': {
       if (t.namesDone && !admin && !act.force) return false;
+      if (typeof act.teamName === 'string' && act.teamName.trim()) { t.name = clean(act.teamName); t.nameSet = true; }
       for (const k of ['1', '2', '3', '4']) {
         const x = act.names && act.names[k];
         if (x) t.names[k] = { n: clean(x.n), c: clean(x.c) };
@@ -194,7 +195,7 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
     }
     case 'edit': {
       if (!admin) return false;
-      if (act.name) t.name = String(act.name).slice(0, 40);
+      if (act.name) { t.name = String(act.name).slice(0, 40); t.nameSet = true; }
       if (act.route && 'ABC'.includes(act.route) && act.route.length === 1) {
         if (t.route !== act.route) log(t, `Guida: percorso ${act.route}`, now);
         t.route = act.route;

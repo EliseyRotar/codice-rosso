@@ -51,7 +51,7 @@ await p1.click('.msgfx button');
 
 // timer + pausa
 await adm.fill('#tmin', '30'); await adm.click('#tgo');
-await p1.fill('#nm-2-n', 'Bo'); await p1.fill('#nm-3-n', 'Cy'); await p1.fill('#nm-4-n', 'Di'); await p1.click('#regnames');
+await p1.fill('#tname', 'Prova Regia'); await p1.fill('#nm-2-n', 'Bo'); await p1.fill('#nm-3-n', 'Cy'); await p1.fill('#nm-4-n', 'Di'); await p1.click('#regnames');
 await p1.waitForSelector('#enter'); await p1.click('#enter');
 await p1.waitForTimeout(1200);
 const clk = await p1.$eval('#clock', e => e.textContent);
@@ -108,6 +108,33 @@ await p1.screenshot({ path: OUT + 'f-final.png', fullPage: true });
 const at = await page(1200, 900); await at.goto(url); await at.waitForFunction(() => document.getElementById('img')?.src?.startsWith('data:image/png'), null, { timeout: 10000 }).catch(() => {});
 ok(await at.$eval('#img', i => i.naturalWidth === 2000).catch(() => false), 'attestato disegnato (2000 px)');
 await at.screenshot({ path: OUT + 'f-cert.png' });
+
+// stesso browser, più schede: badge diversi e squadre diverse
+const { code: code2 } = await (await fetch(`${BASE}/api/admin`, { method: 'POST', headers: { 'x-pin': 'OD2026', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'create', route: 'B' }) })).json();
+const bctx = await b.newContext({ viewport: { width: 1100, height: 800 } }); ctxs.push(bctx);
+const tabs = [];
+for (let i = 1; i <= 4; i++) {
+  const t = await bctx.newPage(); t.on('pageerror', e => errs.push(e.message));
+  await t.goto(BASE + '/'); await t.fill("#code", code2); await t.click('#join button');
+  await t.waitForSelector(`[data-b="${i}"]`); await t.click(`[data-b="${i}"]`); await t.waitForSelector('#regnames');
+  tabs.push(t);
+}
+await tabs[0].waitForTimeout(1200);
+const on2 = (await (await fetch(`${BASE}/api/team?code=${code2}`)).json()).online || [];
+ok(on2.length === 4, '4 schede dello stesso browser = 4 badge connessi: ' + JSON.stringify(on2));
+ok(!(await tabs[3].$('.dupfx')), 'nessun falso avviso di badge doppio tra schede diverse');
+await tabs[0].reload(); await tabs[0].waitForSelector('#regnames');
+
+ok(await tabs[0].$eval('.bcard .tag', e => e.textContent) === 'sei tu', 'ricaricando la scheda il badge resta il suo');
+tabs[3].on('dialog', d => d.accept());
+await tabs[3].click('#exit'); await tabs[3].waitForSelector('#code');
+await tabs[3].fill('#code', code); await tabs[3].click('#join button');
+ok(!!(await tabs[3].waitForSelector('[data-b="2"]', { timeout: 5000 }).catch(() => null)), 'pulsante Esci: si può entrare in un\'altra squadra');
+await tabs[3].click('[data-b="2"]'); await tabs[3].waitForSelector('.final, #gatein, #regnames, #enter').catch(() => {});
+const fresh = await bctx.newPage(); await fresh.goto(BASE + '/'); await fresh.waitForSelector('#code');
+await fresh.waitForSelector('#resume .resume', { timeout: 5000 }).catch(() => {});
+ok(!!(await fresh.$('#resume .resume')), 'scheda nuova: home con codice libero + «Riprendi»');
+await fresh.screenshot({ path: OUT + 'f-resume.png' });
 
 // lezioni: presentatore guida il proiettore
 const lctx = await b.newContext({ viewport: { width: 1400, height: 850 } }); ctxs.push(lctx);

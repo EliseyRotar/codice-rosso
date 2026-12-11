@@ -17,7 +17,7 @@ const adm = await page(1300, 900);
 await adm.goto(BASE + '/admin.html');
 await adm.fill('#pin', 'od2026'); await adm.click('text=Entra');
 await adm.waitForSelector('#newt');
-await adm.fill('#tn', 'I Bit Ribelli'); await adm.selectOption('#tr', 'B'); await adm.selectOption('#ts', '3');
+await adm.selectOption('#tr', 'B'); await adm.selectOption('#ts', '3');
 await adm.click('#newt button');
 await adm.waitForSelector('.tcard');
 const code = await adm.$$eval('.tcard', els => els[els.length - 1].id.slice(3));
@@ -37,9 +37,11 @@ for (let i = 1; i <= 3; i++) {
 await P[0].screenshot({ path: OUT + '01-names.png', fullPage: true });
 // il giocatore 1 scrive tutti i nomi
 const NAMES = [['Giulia', 'Rossi'], ['Marco', 'Bianchi'], ['Sara', 'Verdi']];
+await P[0].fill('#tname', 'I Bit Ribelli');
 for (let i = 1; i <= 3; i++) { await P[0].fill(`#nm-${i}-n`, NAMES[i - 1][0]); await P[0].fill(`#nm-${i}-c`, NAMES[i - 1][1]); }
 await P[1].waitForTimeout(900);
 ok(await P[1].inputValue('#nm-1-n') === 'Giulia', 'nomi sincronizzati tra i PC');
+ok(await P[2].inputValue('#tname') === 'I Bit Ribelli', 'nome della squadra scelto dai ragazzi e sincronizzato');
 await P[0].click('#regnames');
 for (const p of P) { await p.waitForSelector('#enter'); }
 await P[0].screenshot({ path: OUT + '02-intro.png', fullPage: true });

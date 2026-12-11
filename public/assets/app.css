@@ -380,3 +380,5 @@ button.bcard .d{font-size:14px;color:var(--ink2);margin-top:6px}
 .pres-box .lbl{font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink2)}
 .pres-box:empty{display:none}
 @media (max-width:1000px){.pres,.sl-two{grid-template-columns:1fr}.sl{padding:22px 20px 26px 60px}}
+.resume{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding:10px 14px;border:2px dashed var(--ink2);border-radius:10px;font-size:15px}
+.resume>div{flex:1;min-width:200px}
