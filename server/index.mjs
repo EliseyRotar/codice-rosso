@@ -191,15 +191,16 @@ server.on('upgrade', (req, socket, head) => {
     const code = (u.searchParams.get('team') || '').toUpperCase();
     const badge = Number(u.searchParams.get('badge'));
     if (!teams[code] || !(badge >= 1 && badge <= 4)) { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); return socket.destroy(); }
-    meta = { kind: 'team', code, badge, cid: String(u.searchParams.get('cid') || '').slice(0, 40) };
+    meta = { kind: 'team', code, badge, cid: String(u.searchParams.get('cid') || '').slice(0, 40), dev: String(u.searchParams.get('dev') || '').slice(0, 40) };
   }
   wss.handleUpgrade(req, socket, head, ws => {
     ws.meta = meta; ws.alive = true; sockets.add(ws);
     if (meta.kind === 'admin') send(ws, teamsMsg());
     else if (meta.kind === 'board') send(ws, { type: 'board', board: board(), event, now: Date.now() });
     else {
-      // stesso badge già aperto su un altro PC (con un altro id): avviso solo il nuovo
-      const other = [...sockets].some(w => w !== ws && w.meta.kind === 'team' && w.meta.code === meta.code && w.meta.badge === meta.badge && w.meta.cid !== meta.cid);
+      // stesso badge già aperto su un altro PC (con un altro id): avviso solo il nuovo.
+      // Stesso browser (scheda chiusa e riaperta, «Riprendi»): nessun avviso, è lo stesso ragazzo.
+      const other = [...sockets].some(w => w !== ws && w.meta.kind === 'team' && w.meta.code === meta.code && w.meta.badge === meta.badge && w.meta.cid !== meta.cid && !(meta.dev && w.meta.dev === meta.dev));
       send(ws, { type: 'event', event, now: Date.now() });
       if (other) send(ws, { type: 'dup', badge: meta.badge });
       push(meta.code);

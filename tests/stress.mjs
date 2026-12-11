@@ -35,8 +35,9 @@ class Bot {
         const s = raw.toString(); if (s === 'pong') return;
         const m = JSON.parse(s);
         if (m.type === 'team') {
-          if (this.team && m.team.v < this.team.v && !this.reloaded) this.backwards = (this.backwards || 0) + 1;
-          this.reloaded = false;
+          // si confrontano solo i messaggi del socket (arrivano in ordine); lo stato preso via HTTP può essere più nuovo
+          if (this.wsV != null && m.team.v < this.wsV && !this.reloaded) this.backwards = (this.backwards || 0) + 1;
+          this.reloaded = false; this.wsV = m.team.v;
           this.team = m.team;
           const w = this.wait.get(m.team.v); // non usato: la latenza si misura sulla risposta
         }

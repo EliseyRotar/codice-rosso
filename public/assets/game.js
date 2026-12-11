@@ -1,7 +1,7 @@
 // Codice Rosso — pagina del giocatore.
 import { DATA } from './data.js';
 import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam, score, readyCount } from './logic.js';
-import { esc, $, $$, norm, normNum, H, store, tab, toast, confetti, Live, api, clientId, connPill, timerLeft, fmtClock, fmtTime, doorFx, msgFx, pauseFx } from './util.js';
+import { esc, $, $$, norm, normNum, H, store, tab, toast, confetti, Live, api, clientId, deviceId, connPill, timerLeft, fmtClock, fmtTime, doorFx, msgFx, pauseFx } from './util.js';
 import { mountWheel } from './cesare.js';
 import { sfx, muteButton } from './sound.js';
 
@@ -189,7 +189,7 @@ function startOnline(team, badge, online = []) {
   S.drafts = {}; S.draftName = null; S.wasOn = false;
   loadUi();
   if (S.live) S.live.close();
-  const live = S.live = new Live(`/api/ws?team=${encodeURIComponent(team.code)}&badge=${badge}&cid=${clientId()}`, onMsg, st => {
+  const live = S.live = new Live(`/api/ws?team=${encodeURIComponent(team.code)}&badge=${badge}&cid=${clientId()}&dev=${deviceId()}`, onMsg, st => {
     if (S.live !== live) return;
     const prev = S.status;
     S.status = st;
@@ -414,6 +414,9 @@ function render(force = false) {
   if (!$('#main')) shell();
   paintTop();
   const main = $('#main');
+  // chi sta scrivendo non deve perdere il cursore se la schermata si ridisegna (es. un compagno sceglie «3 giocatori»)
+  const fe = document.activeElement, fid = fe && main.contains(fe) && fe.id && fe.tagName === 'INPUT' ? fe.id : '';
+  const fsel = fid ? [fe.selectionStart, fe.selectionEnd] : null;
   if (sc === 'bench') main.innerHTML = benchHTML();
   else if (sc === 'names') main.innerHTML = namesHTML();
   else if (sc === 'intro') main.innerHTML = introHTML();
@@ -422,9 +425,11 @@ function render(force = false) {
   else main.innerHTML = finalHTML();
   bind(sc, r);
   paintLive(sc);
+  const nf = fid && document.getElementById(fid);
+  if (nf && !nf.disabled && !document.querySelector('.pausefx')) { nf.focus({ preventScroll: true }); try { nf.setSelectionRange(...fsel); } catch {} }
   // nuova schermata o nuova aula: si riparte dall'alto (dentro la stessa aula si resta dove si era)
-  if (force || sc !== 'room' || S.lastRoom !== r) window.scrollTo({ top: 0 });
-  S.lastRoom = r;
+  if (force || sc !== S.lastSc || S.lastRoom !== r) window.scrollTo({ top: 0 });
+  S.lastRoom = r; S.lastSc = sc;
   // pagina aperta (o ricaricata) durante il conto alla rovescia
   if (S.team.startAt && S.team.startAt > Date.now() + S.skew) countdown();
   presence();

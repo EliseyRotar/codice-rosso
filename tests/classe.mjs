@@ -37,6 +37,10 @@ await admin({ op: 'deleteAll' }); await admin({ op: 'timer', minutes: 0 }); awai
 
 // guida: pannello admin aperto per tutta la partita
 const adm = await pc('admin', 1400, 1000);
+if (process.env.DEBUG) {
+  adm.on('request', r => { if (r.method() === 'POST') console.log('   admin POST', r.url().slice(-30), (r.postData() || '').slice(0, 80)); });
+  adm.on('websocket', ws => ws.on('framesent', f => { const t = String(f.payload); if (t !== 'ping') console.log('   admin WS>', t.slice(0, 80)); }));
+}
 await adm.goto(BASE + '/admin.html'); await adm.fill('#pin', 'OD2026'); await adm.click('text=Entra'); await adm.waitForSelector('#newt');
 const board = await pc('classifica', 1600, 900);
 await board.goto(BASE + '/classifica.html');
@@ -134,7 +138,7 @@ async function play(k) {
   await k.p.waitForSelector('.countfx', { state: 'detached', timeout: 10000 });
   if (await k.p.$('#enter')) {
     const intro = await k.p.textContent('main');
-    if (!intro.includes(k.name)) k.introBad = true;
+    if (!intro.includes(k.name)) k.introBad = (await k.p.textContent('main .bcard').catch(() => '?')).replace(/\s+/g, ' ').slice(0, 200) + ' | storage: ' + (await k.p.evaluate(() => JSON.stringify(sessionStorage)).catch(() => '')).slice(0, 300);
     await sleep(rnd(200, 1500)); // qualcuno legge la storia con calma
     await k.p.click('#enter');
   }
@@ -144,14 +148,17 @@ async function play(k) {
   if (Math.random() < 0.6) await wrongAnswer(k, '#in-ses-1', 'form[data-ans="ses.1"] button');
   // Wi-Fi che cade proprio mentre risponde (squadra 2, badge 3)
   if (t.i === 1 && b === 3) {
+    // se le guide hanno appena messo in pausa, il ragazzo aspetta (offline non riceverebbe la ripresa)
+    await k.p.waitForSelector('.pausefx', { state: 'detached', timeout: 30000 });
     await k.p.context().setOffline(true); k.wentOffline = k.offNow = true;
-    await sleep(500);
-    await k.p.fill('#in-ses-1', S.ses.a1.toLowerCase()); await k.p.click('form[data-ans="ses.1"] button');
-    await k.p.waitForSelector('#st-ses-1.done');
-    await k.p.fill('#in-ses-2', S.ses.seal); await k.p.click('form[data-ans="ses.2"] button');
-    await sleep(1500);
-    k.offPill = await k.p.$eval('#conn', e => e.textContent);
-    await k.p.context().setOffline(false); k.offNow = false;
+    try {
+      await sleep(500);
+      await k.p.fill('#in-ses-1', S.ses.a1.toLowerCase()); await k.p.click('form[data-ans="ses.1"] button');
+      await k.p.waitForSelector('#st-ses-1.done');
+      await k.p.fill('#in-ses-2', S.ses.seal); await k.p.click('form[data-ans="ses.2"] button');
+      await sleep(1500);
+      k.offPill = await k.p.$eval('#conn', e => e.textContent);
+    } finally { await k.p.context().setOffline(false); k.offNow = false; }
   } else {
     await answer(k, 'ses.1', S.ses.a1.toLowerCase());
     // pagina ricaricata per sbaglio a metà aula (squadra 3, badge 1)
@@ -179,6 +186,7 @@ async function play(k) {
     if (process.env.V) console.log('   · dopo la chiusura:', await k.p.evaluate(() => Object.keys(localStorage).filter(x => /queue|ui/.test(x)).map(x => x + '=' + localStorage.getItem(x).slice(0, 120)).join(' ; ')));
     k.resumed = (await k.p.textContent('#resume')).includes(t.name);
     await k.p.click('#rgo'); await k.p.waitForSelector('#in-tps-2');
+    await sleep(1500); k.nodup = !(await k.p.$('.dupfx'));
   }
   if (Math.random() < 0.4) await wrongAnswer(k, '#in-tps-2', 'form[data-ans="tps.2"] button');
   await answer(k, 'tps.2', S.tps.seal);
@@ -209,6 +217,12 @@ async function play(k) {
 
 // ---- le guide durante la partita
 async function regia() {
+  // le guide aspettano che tutte le squadre siano partite (in pausa la tastiera è bloccata: chi sta scrivendo il nome perde le lettere)
+  for (let i = 0; i < 120; i++) {
+    const l = await admin({ op: 'list' }).catch(() => null);
+    if (l && teams.every(t => l.teams[t.code]?.namesDone)) break;
+    await sleep(1000);
+  }
   await sleep(6000);
   await admin({ op: 'timer', minutes: 60 });
   await admin({ op: 'broadcast', text: 'Ricordate: ognuno scrive solo sul suo PC!' });
@@ -272,11 +286,12 @@ for (const t of teams) {
   const names = Object.values(s.names).slice(0, t.size).map(n => n.n);
   ok(names.every(Boolean) && new Set(names).size === t.size, `${t.code}: ogni badge ha il nome del suo ragazzo (${names.join(', ')})`);
 }
-ok(kids.every(k => !k.introBad), 'intro: ognuno vede il proprio nome sul badge');
+ok(kids.every(k => !k.introBad), 'intro: ognuno vede il proprio nome sul badge' + kids.filter(k => k.introBad).map(k => ` ${k.t.code}/${k.b} ${k.name}: «${k.introBad}»`).join(''));
 const off = kids.find(k => k.wentOffline);
 if (off) ok(/in attesa|riconnessione/.test(off.offPill || ''), 'Wi-Fi giù: risposte in coda sul PC (' + off.offPill + ')');
 ok(kids.find(k => k.t.i === 2 && k.b === 1)?.reloaded, 'pagina ricaricata: il ragazzo resta nella sua squadra e nel suo badge');
 ok(kids.find(k => k.t.i === 0 && k.b === 4)?.resumed, 'scheda chiusa e riaperta: «Riprendi» con la squadra giusta');
+ok(kids.find(k => k.t.i === 0 && k.b === 4)?.nodup, '«Riprendi» sullo stesso PC: niente avviso «badge già in uso»');
 
 await board.waitForTimeout(7000 * Math.min(TEAMS, 2)); // le feste del finale
 const rows = await board.$$eval('.rk', els => els.map(e => e.querySelector('.nm').textContent + '|' + e.querySelector('.pts').textContent + '|' + e.querySelector('.tm').textContent));

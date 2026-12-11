@@ -109,12 +109,19 @@ export async function api(path, { method = 'GET', body, pin } = {}) {
   } catch { return { status: 0, ok: false, error: 'Rete non raggiungibile' }; }
 }
 
-// id del browser: serve al server per capire se lo stesso badge è aperto su un altro PC
+// id della scheda: serve al server per capire se lo stesso badge è aperto su un altro PC
 // Una per scheda: due schede dello stesso browser contano come due PC.
 export function clientId() {
   let id = tab.get('cr.cid');
   if (!id) { id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); tab.set('cr.cid', id); }
   return id;
+}
+// id del browser (uguale in tutte le schede): una scheda chiusa e riaperta sullo stesso PC
+// non deve far comparire «badge già in uso» mentre il server chiude ancora la connessione vecchia
+export function deviceId() {
+  let id = null;
+  try { id = localStorage.getItem('cr.dev'); if (!id) { id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); localStorage.setItem('cr.dev', id); } } catch {}
+  return id || '';
 }
 
 // Memoria della singola scheda (sopravvive al ricaricamento, non è condivisa con le altre schede)
