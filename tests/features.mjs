@@ -83,7 +83,7 @@ srv.unref();
 await p1.waitForFunction(() => !document.getElementById('connbanner'), null, { timeout: 30000 }).catch(() => {});
 await p1.waitForTimeout(1500);
 const st = await (await fetch(`${BASE}/api/team?code=${code}`)).json();
-ok(st.team && st.team.gate[0] === true, 'dopo la riconnessione il server ha il cancello aperto');
+ok(st.team && !!(st.team.players[1].gate && st.team.players[1].gate[0]), 'dopo la riconnessione il server ha la parola d\'ordine del badge');
 await adm.waitForTimeout(4000);
 
 // salto al finale per attestato; porta animata: apro la porta ses dalla guida

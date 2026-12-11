@@ -75,6 +75,20 @@ export const caesar = (w, k) => w.replace(/[A-Z]/g, c => String.fromCharCode((c.
 export const bin = s => parseInt(s, 2);
 export const opRes = (a, b, op) => op === 'somma' ? a + b : op === 'prodotto' ? a * b : Math.abs(a - b);
 
+// Campo 5×5 della Presidenza: le lettere della parola formano un serpente (una accanto
+// all'altra, in ordine). Pixel parte da (0,0) rivolto a destra. Quattro forme diverse.
+const SNAKES = [
+  [[0, 1], [0, 2], [0, 3], [0, 4], [1, 4], [2, 4], [3, 4]],
+  [[1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [3, 4]],
+  [[0, 1], [1, 1], [2, 1], [2, 2], [2, 3], [1, 3], [0, 3]],
+  [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3], [2, 4], [3, 4]],
+];
+export function snakeField(word, shape) {
+  const g = Array.from({ length: 5 }, () => ['.', '.', '.', '.', '.']);
+  [...word].forEach((ch, i) => { const [r, c] = SNAKES[shape % SNAKES.length][i]; g[r][c] = ch; });
+  return g.map(r => r.join(''));
+}
+
 // Ricava tutte le prove (in chiaro) di un percorso, per badge.
 export function expand(route) {
   const R = ROUTES[route];
@@ -83,7 +97,8 @@ export function expand(route) {
     const key2 = sh * 2 - 1;
     const [n, a, b, op] = R.tps[i];
     const [map, iword] = R.inf[i];
-    const [kbits, fword, field] = R.fin[i];
+    const [kbits, fword] = R.fin[i];
+    const field = snakeField(fword, i + 'ABC'.indexOf(route));
     const fkey = bin(kbits);
     return {
       ses: { c1: caesar(num, sh), shift: sh, a1: num, key2, c2: caesar(seal, key2), seal },

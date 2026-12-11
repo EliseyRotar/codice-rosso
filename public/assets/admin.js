@@ -1,6 +1,6 @@
 // Codice Rosso — pannello delle guide.
 import { DATA } from './data.js';
-import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES, score, readyCount, unlocked } from './logic.js';
+import { currentRoom, progress, phaseLabel, ROOM_IDS, STAGES, score, readyCount, unlocked, inRoom } from './logic.js';
 import { esc, $, $$, store, toast, fmtTime, Live, api, connPill, timerLeft, fmtClock } from './util.js';
 import { sfx, muteButton } from './sound.js';
 
@@ -277,7 +277,7 @@ function tick() {
   $$('[data-timer]').forEach(el => {
     const t = A.teams[el.dataset.timer]; if (!t) return;
     const ms = score(t, now(), A.event).ms;
-    el.textContent = t.started ? (t.finished ? '🏁 ' : A.event.paused ? '⏸ ' : '⏱ ') + fmtTime(ms) : 'non iniziata';
+    el.textContent = t.started ? (t.finished ? '🏁 ' : A.event.paused || !inRoom(t) ? '⏸ ' : '⏱ ') + fmtTime(ms) : 'non iniziata';
   });
   if (A.tab === 'classifica') paintBoard(true);
 }

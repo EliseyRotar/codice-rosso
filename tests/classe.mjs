@@ -106,18 +106,29 @@ async function unlockDoor(k, r) {
 // aspetta che la squadra sia nell'aula r (cancello già aperto da qualcuno)
 const ROOM_SEL = ['#st-ses-1', '#swtry, #st-tps-1.done', '#prun, #st-inf-1.done', '#in-fin-1, #st-fin-1.done'];
 async function gateOrRoom(k, r) {
-  const who = k.b === ((r + k.t.i) % k.t.size) + 1; // a turno, uno della squadra scrive la parola d'ordine
+  const who = k.b === ((r + k.t.i) % k.t.size) + 1; // a turno, uno della squadra sbaglia qualche volta
   await k.p.waitForSelector(`#gatein, ${ROOM_SEL[r]}`, { timeout: 90000 });
-  if (who && await k.p.$('#gatein')) {
+  // ognuno scrive la parola d'ordine sul suo PC
+  if (!who && await k.p.$('#gatein')) {
+    for (let i = 0; i < 6 && await k.p.$('#gatein'); i++) {
+      await k.p.waitForSelector('.pausefx', { state: 'detached', timeout: 60000 });
+      await k.p.fill('#gatein', GATES[r]).catch(() => {}); await k.p.click('#gatef button').catch(() => {});
+      await k.p.waitForSelector('#gatein', { state: 'detached', timeout: 5000 }).catch(() => {});
+    }
+  } else if (who && await k.p.$('#gatein')) {
     // il primo cancello: una ragazza sbaglia tre volte di fila e il sistema si blocca
     if (r === 0 && k.t.i === 0) {
       for (let n = 0; n < 3; n++) await wrongAnswer(k, '#gatein', '#gatef button');
       ok(!!(await k.p.$('#lockmsg')) && await k.p.$eval('#gatef button', b => b.disabled), 'tre errori di fila: sistema bloccato e pulsante disattivato');
       await waitUnlocked(k);
     } else if (Math.random() < 0.5) await wrongAnswer(k, '#gatein', '#gatef button');
-    if (await k.p.$('#gatein')) { await k.p.fill('#gatein', GATES[r].toUpperCase()); await k.p.click('#gatef button'); }
+    for (let i = 0; i < 6 && await k.p.$('#gatein'); i++) {
+      await k.p.waitForSelector('.pausefx', { state: 'detached', timeout: 60000 });
+      await k.p.fill('#gatein', GATES[r]).catch(() => {}); await k.p.click('#gatef button').catch(() => {});
+      await k.p.waitForSelector('#gatein', { state: 'detached', timeout: 5000 }).catch(() => {});
+    }
   }
-  await k.p.waitForSelector(ROOM_SEL[r], { timeout: 90000 });
+  await k.p.waitForSelector(ROOM_SEL[r], { timeout: 240000 });
 }
 
 async function play(k) {

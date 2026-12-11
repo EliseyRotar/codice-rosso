@@ -1,6 +1,6 @@
 // Codice Rosso — pagina del giocatore.
 import { DATA } from './data.js';
-import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam, score, readyCount, unlocked } from './logic.js';
+import { apply, currentRoom, progress, ROOM_IDS, STAGES, newTeam, score, readyCount, unlocked, gated, inRoom } from './logic.js';
 import { esc, $, $$, norm, normNum, H, store, tab, toast, confetti, Live, api, clientId, deviceId, connPill, timerLeft, fmtClock, fmtTime, doorFx, msgFx, pauseFx } from './util.js';
 import { mountWheel } from './cesare.js';
 import { sfx, muteButton } from './sound.js';
@@ -407,7 +407,7 @@ function render(force = false) {
   if (!S.team) return;
   const sc = screen();
   const r = currentRoom(S.team);
-  const sig = [sc, r, S.team.route, S.team.size, S.team.gate.join(), Object.keys(me().done).sort().join()].join('|');
+  const sig = [sc, r, S.team.route, S.team.size, S.team.gate.join(), Object.keys(me().done).sort().join(), r < 4 && gated(S.team, S.badge, r)].join('|');
   if (!force && sig === S.sig && $('#main')) { paintTop(); paintLive(sc); presence(); return; }
   S.sig = sig;
   document.documentElement.style.setProperty('--acc', role().color);
@@ -508,6 +508,10 @@ function paintLive(sc) {
     const rc = $('#rdycount');
     if (rc) rc.innerHTML = `Pronti: <b>${n} su ${S.team.size}</b>${n < S.team.size ? ' · si parte quando sono pronti tutti' : ''}`;
   }
+  if (sc === 'gate') {
+    const g = $('#gstat'), r = currentRoom(S.team);
+    if (g && r < 4) { const h = gateStat(r); if (g.dataset.h !== h) { g.innerHTML = h; g.dataset.h = h; } }
+  }
   if (sc === 'room') {
     const d = $('#door'), r = currentRoom(S.team);
     if (d) {
@@ -588,13 +592,24 @@ function gateHTML(r) {
     <div class="doorbig" aria-hidden="true">🔒</div>
     <h2>Aula chiusa: ${esc(room.name)}</h2>
     <p>${fin ? 'Ascoltate la storia che raccontano gli studenti-guida: alla fine vi diranno la parola d\'ordine.' : `Gli studenti-guida stanno spiegando <b>${esc(room.topic)}</b>. Quando avrete risolto insieme l'esercizio di riscaldamento, scrivete qui la sua soluzione: è la parola d'ordine.`}</p>
-    <p class="muted" style="font-size:15px">Basta che la scriva uno di voi: l'aula si apre su tutti i PC della squadra.</p>
-    <form id="gatef" class="answer" style="max-width:520px;margin:0 auto" autocomplete="off">
+    <p class="muted" style="font-size:15px"><b>Ognuno la scrive sul proprio PC</b>: l'aula si apre quando l'avete scritta tutti. Il cronometro della squadra è fermo finché siete qui al cancello.</p>
+    ${S.mode === 'online' && gated(S.team, S.badge, r) ? `<div class="solved" style="max-width:520px;margin:0 auto">✔ Hai scritto la parola d'ordine: aspetta i compagni.</div>`
+    : `<form id="gatef" class="answer" style="max-width:520px;margin:0 auto" autocomplete="off">
       <div class="grow"><label class="f" for="gatein">Parola d'ordine</label><input id="gatein" class="in mono" required spellcheck="false"></div>
       <button class="btn" data-lockable>Apri l'aula</button>
-    </form>
+    </form>`}
     <div class="msg" id="gmsg"></div>
+    ${S.mode === 'online' ? `<div class="seals" id="gstat" style="max-width:760px;margin:14px auto 0">${gateStat(r)}</div>` : ''}
   </section>`;
+}
+
+function gateStat(r) {
+  const t = S.team; let s = '';
+  for (let b = 1; b <= t.size; b++) {
+    const ro = DATA.roles[b - 1], nm = t.names[b] || {}, ok = gated(t, b, r);
+    s += `<div class="seal ${ok ? 'ok' : ''} ${b === S.badge ? 'me' : ''}" style="--c:${ro.color}"><span class="e">${ro.emoji}</span><div><b>${esc(nm.n || ro.name)}</b><div class="st">${ok ? '✔ parola d\'ordine scritta' : '⏳ non ancora'}</div></div></div>`;
+  }
+  return s;
 }
 
 const ROOM_TEXT = {
@@ -652,7 +667,7 @@ function roomHTML(r) {
       <div class="bulbsets"><div><div class="cap">Chiave</div>${bulbs(d.bits)}</div></div>${answerHTML('fin.1', 'Chiave letta', 'numeric')}`);
     html += st('fin.2', 2, 'Il messaggio cifrato', `<p>Marconius ha nascosto la tua parola due volte: l'ha cifrata con il cifrario di Cesare e poi l'ha scritta <b>al contrario</b>. La chiave è il numero della serratura che hai appena aperto.</p>
       ${wheelHTML('fin.2', d.c2, null)}${answerHTML('fin.2', 'Parola in chiaro')}`);
-    html += st('fin.3', 3, 'Il programma di Pixel', `<p>Nel campo di Marconius le lettere sono sparse e mescolate ad altre. Programma Pixel perché raccolga <b>solo le lettere della parola che hai decifrato, nell'ordine giusto</b>. Pixel parte dalla casella tratteggiata, rivolto a destra. Hai a disposizione <b>${d.limit}</b> blocchi: con «Ripeti» ne bastano molti meno.</p>${robotHTML('fin.3', d.field)}`);
+    html += st('fin.3', 3, 'Il programma di Pixel', `<p>Nel campo di Marconius le lettere della tua parola formano un <b>percorso a serpente</b>. Programma Pixel perché le raccolga <b>una dopo l'altra, nell'ordine della parola che hai decifrato</b>. Pixel parte dalla casella tratteggiata, rivolto a destra. Hai a disposizione <b>${d.limit}</b> blocchi: con «Ripeti» ne bastano molti meno.</p>${robotHTML('fin.3', d.field)}`);
   }
   html += `<section class="paper door" id="door">${doorInner(r)}</section>`;
   return html;
@@ -888,6 +903,7 @@ function say(id, text, ok) {
 }
 
 function bindGate(r) {
+  if (!$('#gatef')) return;
   $('#gatef').onsubmit = async e => {
     e.preventDefault();
     if (locked()) return;

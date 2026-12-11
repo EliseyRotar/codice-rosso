@@ -4,7 +4,7 @@
 // Uso: SYNC=http://localhost:8790 TEAMS=15 node tests/stress.mjs   (RESTART=1 riavvia il server locale)
 import WebSocket from 'ws';
 import { spawn } from 'node:child_process';
-import { currentRoom, ROOM_IDS, STAGES, SEAL_STAGE, score, unlocked } from '../public/assets/logic.js';
+import { currentRoom, ROOM_IDS, STAGES, SEAL_STAGE, score, unlocked, gated } from '../public/assets/logic.js';
 
 const SYNC = process.env.SYNC || 'http://localhost:8790';
 const WS = SYNC.replace(/^http/, 'ws');
@@ -32,7 +32,7 @@ class Bot {
       this.ws = ws;
       ws.on('open', () => { this.down = false; res(); this.flush(); });
       ws.on('message', raw => {
-        const s = raw.toString(); if (s === 'pong') return;
+        const s = raw.toString(); if (s === 'pong' || ws !== this.ws) return; // socket vecchio: ignorato, come nel gioco vero
         const m = JSON.parse(s);
         if (m.type === 'team') {
           // si confrontano solo i messaggi del socket (arrivano in ordine); lo stato preso via HTTP può essere più nuovo
@@ -75,7 +75,7 @@ class Bot {
       }
     } finally { this.flushing = false; }
   }
-  drop() { stats.drops++; try { this.ws.terminate(); } catch {} }
+  drop() { stats.drops++; this.down = true; try { this.ws.terminate(); } catch {} }
   me() { return this.team.players[this.badge]; }
   async play() {
     await this.connect();
@@ -107,7 +107,7 @@ class Bot {
       }
       if (!t.gate[r]) {
         if (Math.random() < 0.25) await this.act({ a: 'err', s: 'gate.' + r });
-        else if (Math.random() < 0.3) await this.act({ a: 'gate', r });
+        else if (Math.random() < 0.3 && !gated(t, this.badge, r)) await this.act({ a: 'gate', r });
         continue;
       }
       const id = ROOM_IDS[r];

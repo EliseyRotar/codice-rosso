@@ -33,6 +33,8 @@ export function newTeam({ code, name, route = 'A', size = 4 }, now = Date.now())
     ready: { 1: false, 2: false, 3: false, 4: false },
     gate: [false, false, false, false],
     door: [false, false, false, false],
+    gateAt: [null, null, null, null],
+    doorAt: [null, null, null, null],
     players: { 1: blankPlayer(), 2: blankPlayer(), 3: blankPlayer(), 4: blankPlayer() },
     log: [],
     v: 0,
@@ -73,7 +75,7 @@ export const unlocked = (t, b, r) => !!(t.players[b].unlock && t.players[b].unlo
 function checkDoor(t, r, now) {
   if (t.door[r]) return;
   for (let b = 1; b <= t.size; b++) if (!t.players[b].seal[ROOM_IDS[r]] || !unlocked(t, b, r)) return;
-  t.door[r] = true;
+  t.door[r] = true; stamp(t, 'doorAt', r, now);
   log(t, `Porta aperta: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
   if (r === 3 && !t.finished) { t.finished = now; log(t, 'Registro ripristinato! 🎉', now); }
 }
@@ -90,16 +92,35 @@ function checkStart(t, now) {
 // Punteggio: prove risolte, bonus per chi finisce (più veloce = più punti),
 // meno punti per errori e aiuti delle guide.
 // Il tempo in pausa (regia) non conta: t.pausedMs + l'eventuale pausa in corso (ev).
-export function pauseOverlap(t, from, to) {
+// Il tempo della squadra corre solo DENTRO le aule: dal cancello aperto alla porta aperta.
+// Ai cancelli (spiegazione ed esercizio alla lavagna) il cronometro è fermo.
+export function activeMs(t, from, to) {
   if (!t.started) return 0;
-  return Math.max(0, Math.min(to, t.finished || to) - Math.max(from, t.started));
+  const end = Math.min(to, t.finished || to);
+  if (!t.gateAt) return Math.max(0, end - Math.max(from, t.started)); // squadre create prima di questa regola
+  let s = 0;
+  for (let r = 0; r < 4; r++) {
+    const a = t.gateAt[r]; if (!a) continue;
+    const z = Math.min(end, (t.doorAt && t.doorAt[r]) || end);
+    s += Math.max(0, z - Math.max(from, a));
+  }
+  return s;
 }
+export const pauseOverlap = activeMs;
+// sta giocando in un'aula (il cronometro corre)
+export function inRoom(t) {
+  if (!t.started || t.finished) return false;
+  const r = currentRoom(t);
+  return r < 4 && !!t.gate[r] && !t.door[r];
+}
+const stamp = (t, k, r, now) => { (t[k] ||= [null, null, null, null]); if (!t[k][r]) t[k][r] = now; };
+export const gated = (t, b, r) => !!(t.players[b].gate && t.players[b].gate[r]);
 export function score(t, now = Date.now(), ev = null) {
   let errors = 0;
   for (let b = 1; b <= t.size; b++) errors += t.players[b].errTot || 0;
   const helps = t.helps || 0;
-  let ms = t.started ? (t.finished || now) - t.started - (t.pausedMs || 0) : 0;
-  if (ev && ev.paused && ev.pausedAt) ms -= pauseOverlap(t, ev.pausedAt, now);
+  let ms = activeMs(t, 0, now) - (t.pausedMs || 0);
+  if (ev && ev.paused && ev.pausedAt) ms -= activeMs(t, ev.pausedAt, now);
   ms = Math.max(0, ms);
   let points = progress(t) * 10;
   if (t.finished) points += 500 + Math.max(0, 75 - Math.floor(ms / 60000)) * 10;
@@ -155,7 +176,14 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
       const r = Number(act.r);
       if (!(r >= 0 && r < 4) || t.gate[r]) return false;
       if (currentRoom(t) !== r && !admin) return false;
-      t.gate[r] = true;
+      if (!admin) {
+        // ognuno scrive la parola d'ordine sul suo PC: l'aula si apre quando l'hanno scritta tutti
+        if (!okBadge || b > t.size || gated(t, b, r)) return false;
+        (t.players[b].gate ||= {})[r] = now;
+        let all = true; for (let x = 1; x <= t.size; x++) if (!gated(t, x, r)) all = false;
+        if (!all) { log(t, `Badge ${b}: parola d'ordine inserita (${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]})`, now); break; }
+      }
+      t.gate[r] = true; stamp(t, 'gateAt', r, now);
       if (!t.started) t.started = now;
       log(t, `Cancello aperto: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}${okBadge ? ` (badge ${b})` : ''}`, now);
       break;
@@ -195,7 +223,7 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
         checkDoor(t, r, now);
         break;
       }
-      for (let i = 0; i <= r; i++) { t.gate[i] = true; t.door[i] = true; }
+      for (let i = 0; i <= r; i++) { t.gate[i] = true; t.door[i] = true; stamp(t, 'gateAt', i, now); stamp(t, 'doorAt', i, now); }
       if (!t.started) t.started = now;
       if (admin) t.helps = (t.helps || 0) + 1;
       log(t, `Porta aperta ${admin ? 'dalla guida' : 'con i sigilli'}: ${['Lab SISTEMI', 'Lab TPSIT', 'Lab INFO', 'Presidenza'][r]}`, now);
@@ -210,6 +238,9 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
       for (let i = 0; i < 4; i++) {
         t.door[i] = i < r;
         t.gate[i] = i < r || (i === r && act.step === 'room');
+        t.gateAt ||= [null, null, null, null]; t.doorAt ||= [null, null, null, null];
+        if (t.gate[i]) stamp(t, 'gateAt', i, now); else t.gateAt[i] = null;
+        if (t.door[i]) stamp(t, 'doorAt', i, now); else t.doorAt[i] = null;
       }
       if (r === 4 && !t.finished) t.finished = now;
       if (r < 4) t.finished = null;
@@ -257,6 +288,11 @@ export function apply(t, act, { now = Date.now(), admin = false } = {}) {
         t.size = act.size;
         const r = currentRoom(t);
         if (r < 4) checkDoor(t, r, now);
+        // al cancello: se ora l'hanno scritta tutti quelli rimasti, si apre
+        if (r < 4 && !t.gate[r] && t.namesDone) {
+          let all = true; for (let x = 1; x <= t.size; x++) if (!gated(t, x, r)) all = false;
+          if (all) { t.gate[r] = true; stamp(t, 'gateAt', r, now); if (!t.started) t.started = now; }
+        }
       }
       break;
     }

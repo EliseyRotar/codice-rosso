@@ -69,6 +69,13 @@ const gate = async (p, w) => { await p.waitForSelector('#gatein'); await p.fill(
 // Lab SISTEMI: un errore al cancello, poi giusto (apre per tutti)
 await P[1].waitForSelector('#gatein'); await P[1].fill('#gatein', 'sbagliato'); await P[1].click('#gatef button'); await P[1].waitForTimeout(300);
 await gate(P[1], 'registro');
+await P[1].waitForSelector('#gstat'); await P[0].waitForTimeout(600);
+ok(!!(await P[0].$('#gatein')) && !!(await P[1].$('#gstat .seal.ok')), 'cancello: chi ha scritto la parola aspetta, l\'aula resta chiusa per gli altri');
+const ms0 = (await (await fetch(BASE + '/api/board')).json()).board[0]?.ms ?? 0;
+await P[0].waitForTimeout(1500);
+const ms1 = (await (await fetch(BASE + '/api/board')).json()).board[0]?.ms ?? 0;
+ok(ms1 === ms0, `al cancello il cronometro della squadra è fermo (${ms0} → ${ms1} ms)`);
+await gate(P[0], 'registro'); await gate(P[2], 'registro');
 for (const p of P) await p.waitForSelector('#st-ses-1');
 await P[0].click('.cz [data-d="1"]');
 await P[0].screenshot({ path: OUT + '03-ses.png', fullPage: true });
@@ -92,7 +99,12 @@ await P[0].waitForTimeout(1600);
 ok(await unlockAll('ses', '#gatein'), 'porta Lab SISTEMI aperta quando tutti hanno scritto i sigilli di tutti');
 
 // Lab TPSIT
-await gate(P[0], '11');
+{ // cronometro fermo al cancello anche a partita iniziata
+  const bm = async () => (await (await fetch(BASE + '/api/board')).json()).board[0].ms;
+  const a1 = await bm(); await P[0].waitForTimeout(2000); const a2 = await bm();
+  ok(a1 > 0 && a1 === a2, `cancello del Lab TPSIT: cronometro fermo (${a1} → ${a2} ms)`);
+}
+for (const p of P) await gate(p, '11');
 for (const p of P) await p.waitForSelector('#swtry');
 for (let i = 0; i < 3; i++) {
   const bits = SOL[i].tps.nbits;
@@ -104,7 +116,7 @@ for (let i = 0; i < 3; i++) {
 ok(await unlockAll('tps', '#gatein'), 'porta Lab TPSIT aperta quando tutti hanno scritto i sigilli di tutti');
 
 // Lab INFO
-await gate(P[2], 'ciclo');
+for (const p of P) await gate(p, 'ciclo');
 function plan(map, word) {
   const R = map.length, C = map[0].length, D = [[0, 1], [1, 0], [0, -1], [-1, 0]];
   const cells = []; map.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') cells.push([r, c]); }));
@@ -141,7 +153,7 @@ await P[0].waitForTimeout(2000);
 ok(await unlockAll('inf', '#gatein'), 'porta Lab INFO aperta quando tutti hanno scritto i sigilli di tutti');
 
 // Presidenza
-await gate(P[0], 'curioso');
+for (const p of P) await gate(p, 'curioso');
 for (let i = 0; i < 3; i++) {
   const p = P[i]; await p.waitForSelector('#in-fin-1');
   await solveAns(p, 'fin.1', SOL[i].fin.key);

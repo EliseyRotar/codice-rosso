@@ -5,7 +5,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { WebSocketServer } from 'ws';
-import { apply, newTeam, makeCode, progress, phaseLabel, currentRoom, score, pauseOverlap } from '../public/assets/logic.js';
+import { apply, newTeam, makeCode, progress, phaseLabel, currentRoom, score, pauseOverlap, inRoom } from '../public/assets/logic.js';
 import { ROUTES, ROOMS, ROLES, WARMUPS, PHRASE, expand } from '../src/data.mjs';
 import { GUIDE } from '../src/guide.mjs';
 
@@ -57,7 +57,7 @@ const allDoing = () => {
   return o;
 };
 const board = (now = Date.now()) => Object.values(teams).map(t => ({
-  code: t.code, name: t.name, started: t.started, finished: t.finished, progress: progress(t), phase: phaseLabel(t), room: currentRoom(t), ...score(t, now, event),
+  code: t.code, name: t.name, started: t.started, finished: t.finished, progress: progress(t), phase: phaseLabel(t), room: currentRoom(t), running: inRoom(t), ...score(t, now, event),
 }));
 const teamsMsg = () => ({ type: 'teams', teams, online: allOnline(), doing: allDoing(), event, now: Date.now() });
 function pushAdmin() {

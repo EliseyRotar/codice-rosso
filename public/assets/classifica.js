@@ -33,7 +33,7 @@ function paint() {
     el.querySelector('.pb i').style.width = t.progress + '%';
     el.querySelector('.pb b').textContent = t.progress + '%';
     el.querySelector('.pts').innerHTML = `${t.points}<small>punti · ❌ ${t.errors} · 🆘 ${t.helps}</small>`;
-    el.querySelector('.tm').dataset.t = JSON.stringify([t.started, t.finished, t.ms, now]);
+    el.querySelector('.tm').dataset.t = JSON.stringify([t.started, t.finished, t.ms, now, t.running !== false]);
   });
   $$('.rk', box).forEach(el => { if (!seen.has(el.dataset.code)) el.remove(); });
   $$('.rk', box).forEach(el => {
@@ -51,8 +51,9 @@ function setEvent(ev) {
 }
 function times(now = Date.now() + skew) {
   $$('.rk .tm').forEach(el => {
-    const [s, f, ms, at] = JSON.parse(el.dataset.t || '[null,null,0,0]');
-    el.textContent = f ? '🏁 ' + fmtTime(ms) : s ? (event.paused ? '⏸ ' : '') + fmtTime(ms + (event.paused ? 0 : now - at)) : '—';
+    const [s, f, ms, at, run] = JSON.parse(el.dataset.t || '[null,null,0,0,true]');
+    // il tempo corre solo mentre la squadra è dentro un'aula (al cancello è fermo)
+    el.textContent = f ? '🏁 ' + fmtTime(ms) : s ? (event.paused || !run ? '⏸ ' : '') + fmtTime(ms + (event.paused || !run ? 0 : now - at)) : '—';
   });
   const c = $('#clock'), left = timerLeft(event, now);
   c.classList.toggle('hide', left == null);
