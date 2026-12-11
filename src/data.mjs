@@ -89,7 +89,8 @@ export function expand(route) {
       ses: { c1: caesar(num, sh), shift: sh, a1: num, key2, c2: caesar(seal, key2), seal },
       tps: { n, nbits: n.toString(2).padStart(4, '0'), a, b, av: bin(a), bv: bin(b), op, seal: String(opRes(bin(a), bin(b), op)) },
       inf: { map, seal: iword },
-      fin: { bits: kbits, key: fkey, c2: caesar(fword, fkey), seal: fword, field },
+      // prova 2 della Presidenza: cifrata con Cesare e poi scritta al contrario
+      fin: { bits: kbits, key: fkey, c2: [...caesar(fword, fkey)].reverse().join(''), seal: fword, field },
     };
   });
 }

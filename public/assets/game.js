@@ -648,9 +648,9 @@ function roomHTML(r) {
   } else {
     html += st('fin.1', 1, 'La serratura numerica', `<p>Sul terminale compare un quadro di lampadine: è la tua chiave personale. Leggila e scrivi il numero in decimale.</p>
       <div class="bulbsets"><div><div class="cap">Chiave</div>${bulbs(d.bits)}</div></div>${answerHTML('fin.1', 'Chiave letta', 'numeric')}`);
-    html += st('fin.2', 2, 'Il messaggio cifrato', `<p>Il messaggio è cifrato con il cifrario di Cesare. La chiave è il numero che hai appena letto: girate la ruota di altrettanti posti e leggete la parola.</p>
+    html += st('fin.2', 2, 'Il messaggio cifrato', `<p>Marconius ha nascosto la tua parola due volte: l'ha cifrata con il cifrario di Cesare e poi l'ha scritta <b>al contrario</b>. La chiave è il numero della serratura che hai appena aperto.</p>
       ${wheelHTML('fin.2', d.c2, null)}${answerHTML('fin.2', 'Parola in chiaro')}`);
-    html += st('fin.3', 3, 'Il gioco di Pixel', clickGameHTML(d.field));
+    html += st('fin.3', 3, 'Il programma di Pixel', `<p>Nel campo di Marconius le lettere sono sparse e mescolate ad altre. Programma Pixel perché raccolga <b>solo le lettere della parola che hai decifrato, nell'ordine giusto</b>. Pixel parte dalla casella tratteggiata, rivolto a destra. Hai a disposizione <b>${d.limit}</b> blocchi: con «Ripeti» ne bastano molti meno.</p>${robotHTML('fin.3', d.field)}`);
   }
   html += `<section class="paper door" id="door">${doorInner(r)}</section>`;
   return html;
@@ -673,7 +673,7 @@ function doorInner(r) {
     <div class="answer"><button class="btn" data-lockable>${fin ? 'Ripristina il registro' : 'Apri la porta'}</button></div><div class="msg" id="dmsg"></div></form></details>`;
   return `<h3>${fin ? '🖥️ Il terminale di ripristino' : '🚪 La porta'}</h3>
     ${mine ? `<p>Il tuo ${fin ? 'pezzo della frase' : 'sigillo'}: <b style="font-family:var(--mono)">${esc(mine)}</b>. ${S.mode === 'online' ? (fin ? 'Non basta: il registro si riaccende solo quando qualcuno scrive qui sotto <b>le parole di tutti</b>. Parlatevi!' : 'Quando tutti hanno il sigillo la porta si apre da sola su tutti i PC.') : ''}</p>`
-      : `<p>${fin ? 'Il registro si riaccende quando ogni badge ha ricomposto la sua parola.' : 'La porta si apre solo con i sigilli di tutti i badge della squadra.'} Completa le tue prove per ottenere il tuo.</p>`}
+      : `<p>${fin ? 'Ogni badge scopre una parola: il registro si riaccende quando le scrivete tutte qui sotto.' : 'La porta si apre solo con i sigilli di tutti i badge della squadra.'} Completa le tue prove per ottenere il tuo.</p>`}
     <div class="seals">${seals.join('')}</div>${manual}`;
 }
 
@@ -754,6 +754,7 @@ const progOf = sid => (ui.prog[sid] ||= { list: [], target: 'main', seq: 1 });
 const countBlocks = l => l.reduce((s, b) => s + 1 + (b.t === 'rp' ? countBlocks(b.body) : 0), 0);
 
 function robotHTML(sid, map) {
+  const mid = 'msg-' + sid.replace('.', '-');
   const C = map[0].length;
   let cells = '';
   map.forEach((row, r) => [...row].forEach((ch, c) => { cells += `<div class="cell ${r === 0 && c === 0 ? 'start' : ''}" data-rc="${r}-${c}">${ch === '.' ? '' : ch}</div>`; }));
@@ -770,7 +771,7 @@ function robotHTML(sid, map) {
         <button type="button" class="btn ghost sm" id="preset">⟲ Riporta Pixel all'inizio</button>
         <button type="button" class="btn ghost sm" id="pclear">🗑 Svuota</button>
         <span class="counter grow" id="pcount" style="text-align:right"></span></div>
-      <div class="msg" id="msg-inf-1">Costruisci il programma e premi Esegui.</div>
+      <div class="msg" id="${mid}">Costruisci il programma e premi Esegui.</div>
     </div></div>`;
 }
 
@@ -931,12 +932,11 @@ function bindRoom(r) {
       if (locked()) return;
       const v = parseInt(ui.sw['tps.1'] || '0000', 2);
       if (v === d.n) { right(); ui.ans['tps.1'] = ui.sw['tps.1']; saveUi(); act({ a: 'solve', s: 'tps.1' }); }
-      else { say('msg-tps-1', `Il display non si sblocca: hai impostato ${v}, non ${d.n}.`, false); wrong('tps.1'); }
+      else { say('msg-tps-1', 'Il display non si sblocca: questa combinazione non rappresenta il numero.', false); wrong('tps.1'); }
     };
   }
 
-  if ($('#pixel')) bindRobot('inf.1', d, key);
-  if ($('[data-ck]') || $('#creset')) bindClick(d);
+  if ($('#pixel')) id === 'fin' ? bindRobot('fin.3', { map: d.field, limit: d.limit, h: d.h3 }, key) : bindRobot('inf.1', d, key);
   bindDoor(r);
 }
 
@@ -960,6 +960,7 @@ function bindDoor(r) {
 }
 
 function bindRobot(sid, d, key) {
+  const mid = 'msg-' + sid.replace('.', '-');
   const P = progOf(sid);
   const map = d.map, R = map.length, C = map[0].length;
   const bot = $('#pgrid .bot');
@@ -993,7 +994,7 @@ function bindRobot(sid, d, key) {
 
   $$('[data-add]').forEach(btn => btn.onclick = () => {
     if (running) return;
-    if (countBlocks(P.list) >= d.limit) { say('msg-inf-1', `Hai già usato tutti i ${d.limit} blocchi: prova con un Ripeti o togli qualcosa.`, false); return; }
+    if (countBlocks(P.list) >= d.limit) { say(mid, `Hai già usato tutti i ${d.limit} blocchi: prova con un Ripeti o togli qualcosa.`, false); return; }
     const t = btn.dataset.add, b = { id: P.seq++, t };
     if (t === 'rp') { b.n = 2; b.body = []; }
     sfx.click();
@@ -1011,13 +1012,13 @@ function bindRobot(sid, d, key) {
     paint();
   };
   $('#pmain').onclick = () => { P.target = 'main'; paint(); };
-  $('#pclear').onclick = () => { if (running) return; P.list = []; P.target = 'main'; paint(); reset(); say('msg-inf-1', 'Programma svuotato.', true); };
-  $('#preset').onclick = () => { if (!running) { reset(); say('msg-inf-1', 'Pixel è tornato all\'inizio.', true); } };
+  $('#pclear').onclick = () => { if (running) return; P.list = []; P.target = 'main'; paint(); reset(); say(mid, 'Programma svuotato.', true); };
+  $('#preset').onclick = () => { if (!running) { reset(); say(mid, 'Pixel è tornato all\'inizio.', true); } };
 
   function* steps(list) { for (const b of list) { if (b.t === 'rp') { for (let i = 0; i < b.n; i++) yield* steps(b.body); } else yield b; } }
   $('#prun').onclick = async () => {
     if (running) return;
-    if (!P.list.length) { say('msg-inf-1', 'Il programma è vuoto.', false); return; }
+    if (!P.list.length) { say(mid, 'Il programma è vuoto.', false); return; }
     running = true; reset();
     $$('#pixel button').forEach(x => x.disabled = true);
     const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1042,15 +1043,15 @@ function bindRobot(sid, d, key) {
     $$('#plist li.run').forEach(x => x.classList.remove('run'));
     running = false;
     $$('#pixel button').forEach(x => x.disabled = false);
-    if (fail) { say('msg-inf-1', fail + ' Riportalo all\'inizio e correggi il programma.', false); return; }
+    if (fail) { say(mid, fail + ' Riportalo all\'inizio e correggi il programma.', false); return; }
     const word = st.bag.join('');
-    if (!word) { say('msg-inf-1', 'Pixel non ha raccolto nessuna lettera.', false); return; }
+    if (!word) { say(mid, 'Pixel non ha raccolto nessuna lettera.', false); return; }
     if ((await key(sid, word)) === d.h) {
       sfx.ok();
-      say('msg-inf-1', `Pixel ha raccolto «${word}»: è il tuo sigillo!`, true);
+      say(mid, `Pixel ha raccolto «${word}»: è il tuo sigillo!`, true);
       ui.ans[sid] = word; saveUi();
       setTimeout(() => act({ a: 'solve', s: sid, seal: word }), 900);
-    } else sfx.err(), say('msg-inf-1', `Pixel ha raccolto «${word}»: non è la parola giusta. Segui il percorso lettera per lettera.`, false);
+    } else sfx.err(), say(mid, `Pixel ha raccolto «${word}»: non è la parola giusta. Segui il percorso lettera per lettera.`, false);
   };
   reset(); paint();
 }

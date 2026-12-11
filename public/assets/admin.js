@@ -320,7 +320,7 @@ function solutionsHTML(route) {
     ${tbl(['Badge', 'Mappa', 'Sigillo'], R.map((x, i) => [n(i), grid(x.inf.map), `<b>${x.inf.seal}</b>`]))}</section>
   <section class="paper"><h3>🏛️ Presidenza</h3>
     <p class="muted">Parola d'ordine detta dalle guide: <code>CURIOSO</code>. Frase finale: <b>${G.phrase.join(' ')}</b></p>
-    ${tbl(['Badge', 'Prova 1 (chiave)', 'Prova 2 (Cesare)', 'Prova 3 (campo di Pixel)', 'Parola'], R.map((x, i) => [n(i), `<code>${x.fin.bits}</code> = <b>${x.fin.key}</b>`, `<code>${x.fin.c2}</code> → <b>${x.fin.seal}</b>`, grid(x.fin.field), `<b>${x.fin.seal}</b>`]))}</section>`;
+    ${tbl(['Badge', 'Prova 1 (chiave)', 'Prova 2 (Cesare, scritta al contrario)', 'Prova 3 (Pixel raccoglie in ordine)', 'Parola'], R.map((x, i) => [n(i), `<code>${x.fin.bits}</code> = <b>${x.fin.key}</b>`, `<code>${x.fin.c2}</code> → <b>${x.fin.seal}</b>`, grid(x.fin.field), `<b>${x.fin.seal}</b>`]))}</section>`;
 }
 function bindSolutions() {
   $$('[data-route]').forEach(b => b.onclick = () => { store.set('cr.admin.route', b.dataset.route); $('#main').innerHTML = solutionsHTML(b.dataset.route); bindSolutions(); });

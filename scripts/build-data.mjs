@@ -37,7 +37,7 @@ for (const r of Object.keys(ROUTES)) {
       ses: { c1: x.ses.c1, shift: x.ses.shift, c2: x.ses.c2, h1: H(k('ses.1:' + x.ses.a1)), h2: H(k('ses.2:' + x.ses.seal)) },
       tps: { n: x.tps.n, a: x.tps.a, b: x.tps.b, op: x.tps.op, h2: H(k('tps.2:' + x.tps.seal)) },
       inf: { map: x.inf.map, limit: minBlocks(x.inf.map, x.inf.seal) + 1, h: H(k('inf.1:' + x.inf.seal)) },
-      fin: { bits: x.fin.bits, h1: H(k('fin.1:' + x.fin.key)), c2: x.fin.c2, h2: H(k('fin.2:' + x.fin.seal)), field: x.fin.field },
+      fin: { bits: x.fin.bits, h1: H(k('fin.1:' + x.fin.key)), c2: x.fin.c2, h2: H(k('fin.2:' + x.fin.seal)), field: x.fin.field, limit: minBlocks(x.fin.field, x.fin.seal) + 1, h3: H(k('fin.3:' + x.fin.seal)) },
     };
   });
 }
@@ -54,4 +54,4 @@ const out = {
 };
 writeFileSync(new URL('../public/assets/data.js', import.meta.url),
   '// Generato da scripts/build-data.mjs — non modificare a mano.\nexport const DATA = ' + JSON.stringify(out) + ';\n');
-console.log('data.js ok; limiti blocchi:', Object.fromEntries(Object.entries(routes).map(([r, v]) => [r, v.map(x => x.inf.limit)])));
+console.log('data.js ok; limiti blocchi:', Object.fromEntries(Object.entries(routes).map(([r, v]) => [r, v.map(x => [x.inf.limit, x.fin.limit])])));

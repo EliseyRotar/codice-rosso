@@ -130,14 +130,12 @@ for (let i = 0; i < 3; i++) {
   const p = P[i]; await p.waitForSelector('#in-fin-1');
   await solveAns(p, 'fin.1', SOL[i].fin.key);
   await solveAns(p, 'fin.2', SOL[i].fin.seal.toLowerCase());
-  await p.waitForSelector('[data-ck]');
+  await p.waitForSelector('#prun');
   if (i === 0) await p.screenshot({ path: OUT + '06-fin.png', fullPage: true });
-  const word = SOL[i].fin.seal, field = SOL[i].fin.field;
-  const used = new Set();
-  for (const ch of word) {
-    let pos; field.forEach((row, r) => [...row].forEach((c, cc) => { if (c === ch && !used.has(r + '-' + cc) && !pos) pos = r + '-' + cc; }));
-    used.add(pos); await p.click(`[data-ck="${pos}"]`);
-  }
+  for (const a of plan(SOL[i].fin.field, SOL[i].fin.seal)) await p.click(`[data-add="${a}"]`);
+  await p.click('#prun');
+  await p.waitForSelector('#st-fin-3.done', { timeout: 30000 });
+  ok(true, 'Presidenza: Pixel raccoglie la parola in ordine, badge ' + (i + 1));
   if (i === 1) { await p.waitForTimeout(400); await adm.screenshot({ path: OUT + '07-admin.png', fullPage: true }); }
 }
 // il registro non si riaccende da solo: i ragazzi si dicono le parole e uno le scrive tutte

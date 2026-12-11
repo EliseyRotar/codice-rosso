@@ -205,13 +205,20 @@ async function play(k) {
   if (Math.random() < 0.4) await wrongAnswer(k, '#in-fin-1', 'form[data-ans="fin.1"] button');
   await answer(k, 'fin.1', S.fin.key);
   await answer(k, 'fin.2', S.fin.seal.toLowerCase());
-  await k.p.waitForSelector('[data-ck]');
-  const word = S.fin.seal, field = S.fin.field, used = new Set();
-  for (const ch of word) {
-    let pos; field.forEach((row, r) => [...row].forEach((c, cc) => { if (c === ch && !used.has(r + '-' + cc) && !pos) pos = r + '-' + cc; }));
-    used.add(pos); await k.p.click(`[data-ck="${pos}"]`);
+  // prova 3: Pixel raccoglie le lettere della parola, in ordine, sul campo 5×5
+  await k.p.waitForSelector('#prun');
+  for (const a of plan(S.fin.field, S.fin.seal)) await k.p.click(`[data-add="${a}"]`);
+  await k.p.click('#prun');
+  await k.p.waitForSelector('#st-fin-3.done, .final', { timeout: 60000 });
+  // finale: il primo badge aspetta le parole di tutti e le scrive nel terminale
+  if (k.b === 1) {
+    await k.p.waitForFunction(n => document.querySelectorAll('#door .seal.ok').length === n || !!document.querySelector('.final'), t.size, { timeout: 180000 });
+    if (!(await k.p.$('.final'))) {
+      for (let i = 0; i < t.size; i++) await k.p.fill(`#ds-${i + 1}`, t.sol[i].fin.seal.toLowerCase());
+      await k.p.click('#doorf button');
+    }
   }
-  await k.p.waitForSelector('.final', { timeout: 60000 });
+  await k.p.waitForSelector('.final', { timeout: 180000 });
   k.done = true;
 }
 

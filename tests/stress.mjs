@@ -100,6 +100,11 @@ class Bot {
       }
       const r = currentRoom(t);
       if (r >= 4) { this.done = true; break; }
+      // finale: il registro non si accende da solo; il primo badge scrive le parole di tutti
+      if (r === 3 && this.badge === 1) {
+        let all = true; for (let x = 1; x <= t.size; x++) if (!t.players[x].seal.fin) all = false;
+        if (all) { await this.act({ a: 'door', r: 3, manual: true }); continue; }
+      }
       if (!t.gate[r]) {
         if (Math.random() < 0.25) await this.act({ a: 'err', s: 'gate.' + r });
         else if (Math.random() < 0.3) await this.act({ a: 'gate', r });
