@@ -72,7 +72,7 @@ Ci sono **tre percorsi (A, B, C)** con gli stessi passaggi ma dati diversi, cos�
 - **Lezioni a slide** (`/lezione.html?r=ses|tps|inf|fin`) da proiettare, con strumenti interattivi e l'esercizio di riscaldamento. Frecce per avanzare, **F** per lo schermo intero.
   - **Modalità presentatore** (`&p=1`): sul PC della guida slide corrente, note, prossima slide e cronometro; il proiettore segue, anche la ruota e gli interruttori (stesso PC, funziona anche senza rete).
 - **Classifica live** (`/classifica.html`) per il proiettore: barre che avanzano, sorpassi animati, punti, timer globale e festa a schermo intero quando una squadra finisce.
-- **Punteggio**: 10 punti per ogni % di avanzamento, +500 a chi finisce, +10 per ogni minuto sotto i 75, −10 per ogni errore, −100 per ogni aiuto delle guide.
+- **Punteggio**: 10 punti per ogni % di avanzamento, +500 a chi finisce, **bonus tempo** di +1 punto ogni 2 secondi sotto i 60 minuti passati nelle aule (più veloci = più punti; al cancello il cronometro è fermo), −10 per ogni errore, −100 per ogni aiuto delle guide.
 - **Anti-tentativi**: dopo 3 errori di fila il badge si blocca per 10, 20, 30, 40 secondi.
 - **Pannello d'emergenza** nel gioco: 5 clic sul logo + PIN.
 - Responsive (anche da telefono), accessibile da tastiera, `prefers-reduced-motion` rispettato.

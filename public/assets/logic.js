@@ -89,6 +89,7 @@ function checkStart(t, now) {
   log(t, 'Tutti pronti: si parte!', now);
 }
 
+export const TIME_REF = 60 * 60000;
 // Punteggio: prove risolte, bonus per chi finisce (più veloce = più punti),
 // meno punti per errori e aiuti delle guide.
 // Il tempo in pausa (regia) non conta: t.pausedMs + l'eventuale pausa in corso (ev).
@@ -123,9 +124,11 @@ export function score(t, now = Date.now(), ev = null) {
   if (ev && ev.paused && ev.pausedAt) ms -= activeMs(t, ev.pausedAt, now);
   ms = Math.max(0, ms);
   let points = progress(t) * 10;
-  if (t.finished) points += 500 + Math.max(0, 75 - Math.floor(ms / 60000)) * 10;
+  // più veloci = più punti: +1 punto ogni 2 secondi sotto i 60 minuti passati nelle aule
+  const timeBonus = t.finished ? Math.max(0, Math.floor((TIME_REF - ms) / 2000)) : 0;
+  if (t.finished) points += 500 + timeBonus;
   points -= errors * 10 + helps * 100;
-  return { points: Math.max(0, points), errors, helps, ms };
+  return { points: Math.max(0, points), errors, helps, ms, timeBonus };
 }
 
 const clean = s => String(s || '').replace(/[<>]/g, '').trim().slice(0, 30);

@@ -9,6 +9,7 @@ export const GUIDE = {
 <li>Prima di ogni aula c'è un cancello: la parola d'ordine è la soluzione dell'esercizio alla lavagna. <b>Ognuno la scrive sul proprio PC</b> e l'aula si apre quando l'hanno scritta tutti. Al cancello il <b>cronometro della squadra è fermo</b>: il tempo conta solo dentro le aule, quindi una spiegazione più lunga non penalizza nessuno.</li>
 <li>Dentro l'aula ognuno risolve le sue prove da solo. Alla fine ognuno ottiene un <b>sigillo</b> (in Presidenza una parola). La <b>porta non si apre da sola</b>: <b>ognuno, sul proprio PC, deve scrivere i sigilli di tutti i compagni</b>, quindi devono dirseli a voce. Si apre quando l'hanno fatto tutti. Nel pannello vedete chi manca (🚪 Porta: x su y · mancano: …).</li>
 <li>Il PIN guida funziona anche come parola d'ordine di emergenza a ogni cancello. Dopo 3 errori di fila il badge si blocca per qualche secondo (10 s, poi 20, 30, 40).</li>
+<li><b>Punteggio</b>: 10 punti per ogni % di avanzamento, +500 a chi finisce e <b>bonus tempo</b> (+1 punto ogni 2 secondi sotto i 60 minuti passati nelle aule: più veloci = più punti); −10 per ogni errore, −100 per ogni aiuto delle guide. Ditelo ai ragazzi all'inizio!</li>
 <li>Senza rete il sito passa in <b>modalità locale</b>: ogni PC va per conto suo e la porta si apre scrivendo a mano i sigilli dei compagni.</li>
 </ol>`,
 

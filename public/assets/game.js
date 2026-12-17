@@ -732,7 +732,7 @@ function finalHTML() {
     <div class="signs" id="signs">${signsHTML()}</div>
     <p>Grazie e complimenti, squadra <b>${esc(S.team.name)}</b>: avete rimesso online il registro e superato la prova di Marconius. <b>Benvenuti nell'indirizzo Informatica</b>: non smettete mai di fare domande!</p>
     <div class="scorebox">
-      <div><span>⏱ Tempo</span><b>${fmtTime(sc.ms)}</b></div><div><span>⭐ Punti</span><b>${sc.points}</b></div>
+      <div><span>⏱ Tempo</span><b>${fmtTime(sc.ms)}</b></div><div><span>🏃 Bonus tempo</span><b>+${sc.timeBonus}</b></div><div><span>⭐ Punti</span><b>${sc.points}</b></div>
       <div><span>❌ Errori</span><b>${sc.errors}</b></div><div><span>🆘 Aiuti</span><b>${sc.helps}</b></div></div>
   </section>
   <section class="paper cert" id="cert">
